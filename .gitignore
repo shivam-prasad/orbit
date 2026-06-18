@@ -12,6 +12,9 @@ node_modules/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/.playwright/
+frontend/playwright-report/
+frontend/test-results/
 
 # Tauri / Rust
 frontend/src-tauri/target/
