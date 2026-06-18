@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: orbit-backend
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+orbit:
+  storage-root: ${user.home}/.orbit
+  connect-timeout: 5s
+  request-timeout: 60s

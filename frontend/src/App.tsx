@@ -1,0 +1,608 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Braces,
+  ChevronRight,
+  Clock3,
+  Database,
+  Download,
+  FileJson,
+  FolderPlus,
+  Plus,
+  Save,
+  Send,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
+  executeRequest,
+  exportCurl,
+  importCurl,
+  listCollections,
+  saveCollection,
+} from "./api";
+import type {
+  ApiRequest,
+  BodyType,
+  CollectionFolder,
+  HttpVerb,
+  KeyValue,
+  RequestCollection,
+  RequestExecutionResult,
+} from "./types";
+
+type RequestTab = "params" | "headers" | "body" | "environment" | "curl";
+
+const HTTP_METHODS: HttpVerb[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+const BODY_TYPES: BodyType[] = ["NONE", "JSON", "FORM_DATA", "X_WWW_FORM_URLENCODED", "RAW"];
+
+function makeId(prefix: string) {
+  const random = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(16).slice(2);
+  return `${prefix}_${random.replaceAll("-", "")}`;
+}
+
+function emptyRow(): KeyValue {
+  return { key: "", value: "", enabled: true };
+}
+
+function createRequest(): ApiRequest {
+  const now = new Date().toISOString();
+  return {
+    id: makeId("req"),
+    name: "Untitled Request",
+    method: "GET",
+    url: "https://httpbin.org/get",
+    headers: [emptyRow()],
+    queryParameters: [emptyRow()],
+    body: { type: "NONE", raw: "", formData: [emptyRow()] },
+    folderId: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function createCollection(): RequestCollection {
+  const now = new Date().toISOString();
+  return {
+    id: makeId("col"),
+    name: "My Collection",
+    folders: [],
+    requests: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function createFolder(): CollectionFolder {
+  const now = new Date().toISOString();
+  return {
+    id: makeId("fld"),
+    name: "New Folder",
+    parentFolderId: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export default function App() {
+  const [collections, setCollections] = useState<RequestCollection[]>([]);
+  const [activeCollectionId, setActiveCollectionId] = useState("");
+  const [request, setRequest] = useState<ApiRequest>(() => createRequest());
+  const [activeTab, setActiveTab] = useState<RequestTab>("params");
+  const [environmentRows, setEnvironmentRows] = useState<KeyValue[]>([
+    { key: "baseUrl", value: "https://httpbin.org", enabled: true },
+    { key: "token", value: "", enabled: false },
+    emptyRow(),
+  ]);
+  const [response, setResponse] = useState<RequestExecutionResult | null>(null);
+  const [curlCommand, setCurlCommand] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  const activeCollection = collections.find((collection) => collection.id === activeCollectionId) ?? null;
+
+  const environment = useMemo(
+    () =>
+      Object.fromEntries(
+        environmentRows
+          .filter((row) => row.enabled && row.key.trim())
+          .map((row) => [row.key.trim(), row.value]),
+      ),
+    [environmentRows],
+  );
+
+  const prettyResponseBody = useMemo(() => {
+    if (!response?.body) {
+      return "";
+    }
+    try {
+      return JSON.stringify(JSON.parse(response.body), null, 2);
+    } catch {
+      return response.body;
+    }
+  }, [response]);
+
+  useEffect(() => {
+    listCollections()
+      .then((items) => {
+        setCollections(items);
+        if (items[0]) {
+          setActiveCollectionId(items[0].id);
+        }
+      })
+      .catch((exception) => {
+        setError(exception instanceof Error ? exception.message : "Unable to reach Orbit backend.");
+      });
+  }, []);
+
+  async function runRequest() {
+    setIsSending(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await executeRequest(request, environment);
+      setResponse(result);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Request failed.");
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function persistRequest() {
+    setError("");
+    setNotice("");
+    const collection = activeCollection ?? createCollection();
+    const existingIndex = collection.requests.findIndex((item) => item.id === request.id);
+    const nextRequests = [...collection.requests];
+    const nextRequest = { ...request, updatedAt: new Date().toISOString() };
+
+    if (existingIndex >= 0) {
+      nextRequests[existingIndex] = nextRequest;
+    } else {
+      nextRequests.push(nextRequest);
+    }
+
+    try {
+      const saved = await saveCollection({ ...collection, requests: nextRequests });
+      setCollections((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setActiveCollectionId(saved.id);
+      setRequest(nextRequest);
+      setNotice("Saved");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to save request.");
+    }
+  }
+
+  async function createBlankCollection() {
+    setError("");
+    setNotice("");
+    try {
+      const saved = await saveCollection(createCollection());
+      setCollections((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setActiveCollectionId(saved.id);
+      setNotice("Collection created");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to create collection.");
+    }
+  }
+
+  async function createFolderInCollection() {
+    setError("");
+    setNotice("");
+    const collection = activeCollection ?? createCollection();
+    const folder = createFolder();
+
+    try {
+      const saved = await saveCollection({ ...collection, folders: [...collection.folders, folder] });
+      setCollections((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setActiveCollectionId(saved.id);
+      setNotice("Folder created");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to create folder.");
+    }
+  }
+
+  async function handleImportCurl() {
+    setError("");
+    setNotice("");
+    try {
+      const imported = await importCurl(curlCommand);
+      setRequest(imported);
+      setActiveTab("params");
+      setNotice("Imported");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to import cURL.");
+    }
+  }
+
+  async function handleExportCurl() {
+    setError("");
+    setNotice("");
+    try {
+      setCurlCommand(await exportCurl(request));
+      setActiveTab("curl");
+      setNotice("Exported");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to export cURL.");
+    }
+  }
+
+  function updateRequest(patch: Partial<ApiRequest>) {
+    setRequest((current) => ({ ...current, ...patch }));
+  }
+
+  function updateBody(patch: Partial<ApiRequest["body"]>) {
+    setRequest((current) => ({ ...current, body: { ...current.body, ...patch } }));
+  }
+
+  return (
+    <main className="app-shell">
+      <aside className="sidebar">
+        <div className="brand-row">
+          <div className="brand-mark">
+            <Database size={18} />
+          </div>
+          <div>
+            <h1>Orbit</h1>
+            <span>Local API Client</span>
+          </div>
+        </div>
+
+        <div className="sidebar-actions">
+          <button type="button" className="icon-button" title="New request" onClick={() => setRequest(createRequest())}>
+            <Plus size={17} />
+          </button>
+          <button type="button" className="icon-button" title="New folder" onClick={createFolderInCollection}>
+            <FolderPlus size={17} />
+          </button>
+          <button type="button" className="icon-button" title="New collection" onClick={createBlankCollection}>
+            <Database size={17} />
+          </button>
+        </div>
+
+        <div className="collection-list">
+          {collections.length === 0 ? (
+            <button type="button" className="collection-item active" onClick={() => setActiveCollectionId("")}>
+              <ChevronRight size={15} />
+              Scratch
+            </button>
+          ) : (
+            collections.map((collection) => {
+              const rootRequests = collection.requests.filter((item) => !item.folderId);
+              const requestsByFolder = collection.folders.map((folder) => ({
+                folder,
+                requests: collection.requests.filter((item) => item.folderId === folder.id),
+              }));
+
+              return (
+              <section className="collection-group" key={collection.id}>
+                <button
+                  type="button"
+                  className={`collection-item ${collection.id === activeCollectionId ? "active" : ""}`}
+                  onClick={() => setActiveCollectionId(collection.id)}
+                >
+                  <ChevronRight size={15} />
+                  {collection.name}
+                </button>
+                {requestsByFolder.map(({ folder, requests }) => (
+                  <div className="folder-group" key={folder.id}>
+                    <div className="folder-label">{folder.name}</div>
+                    {requests.map((item) => (
+                      <button
+                        type="button"
+                        className={`request-item nested ${item.id === request.id ? "selected" : ""}`}
+                        key={item.id}
+                        onClick={() => {
+                          setActiveCollectionId(collection.id);
+                          setRequest(item);
+                        }}
+                      >
+                        <span className={`method-pill ${item.method.toLowerCase()}`}>{item.method}</span>
+                        <span>{item.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                {rootRequests.map((item) => (
+                  <button
+                    type="button"
+                    className={`request-item ${item.id === request.id ? "selected" : ""}`}
+                    key={item.id}
+                    onClick={() => {
+                      setActiveCollectionId(collection.id);
+                      setRequest(item);
+                    }}
+                  >
+                    <span className={`method-pill ${item.method.toLowerCase()}`}>{item.method}</span>
+                    <span>{item.name}</span>
+                  </button>
+                ))}
+              </section>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      <section className="workspace">
+        <header className="request-toolbar">
+          <input
+            className="request-name"
+            value={request.name}
+            onChange={(event) => updateRequest({ name: event.target.value })}
+            aria-label="Request name"
+          />
+          {activeCollection && (
+            <select
+              className="folder-select"
+              value={request.folderId}
+              onChange={(event) => updateRequest({ folderId: event.target.value })}
+              aria-label="Request folder"
+            >
+              <option value="">No folder</option>
+              {activeCollection.folders.map((folder) => (
+                <option key={folder.id} value={folder.id}>
+                  {folder.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="toolbar-actions">
+            {notice && <span className="notice">{notice}</span>}
+            {error && <span className="error-text">{error}</span>}
+            <button type="button" className="icon-button" title="Save request" onClick={persistRequest}>
+              <Save size={17} />
+            </button>
+            <button type="button" className="icon-button" title="Export cURL" onClick={handleExportCurl}>
+              <Download size={17} />
+            </button>
+          </div>
+        </header>
+
+        <div className="request-line">
+          <select
+            value={request.method}
+            onChange={(event) => updateRequest({ method: event.target.value as HttpVerb })}
+            aria-label="HTTP method"
+          >
+            {HTTP_METHODS.map((method) => (
+              <option key={method} value={method}>
+                {method}
+              </option>
+            ))}
+          </select>
+          <input
+            value={request.url}
+            onChange={(event) => updateRequest({ url: event.target.value })}
+            placeholder="https://api.example.com/users/{{userId}}"
+            aria-label="Request URL"
+          />
+          <button type="button" className="send-button" onClick={runRequest} disabled={isSending}>
+            <Send size={17} />
+            {isSending ? "Sending" : "Send"}
+          </button>
+        </div>
+
+        <nav className="tabs" aria-label="Request configuration">
+          {(["params", "headers", "body", "environment", "curl"] as RequestTab[]).map((tab) => (
+            <button
+              type="button"
+              className={activeTab === tab ? "active" : ""}
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+            >
+              {tab}
+            </button>
+          ))}
+        </nav>
+
+        <section className="editor-surface">
+          {activeTab === "params" && (
+            <KeyValueEditor
+              rows={request.queryParameters}
+              onChange={(rows) => updateRequest({ queryParameters: rows })}
+              keyPlaceholder="name"
+              valuePlaceholder="value"
+            />
+          )}
+          {activeTab === "headers" && (
+            <KeyValueEditor
+              rows={request.headers}
+              onChange={(rows) => updateRequest({ headers: rows })}
+              keyPlaceholder="Header"
+              valuePlaceholder="Value"
+            />
+          )}
+          {activeTab === "environment" && (
+            <KeyValueEditor
+              rows={environmentRows}
+              onChange={setEnvironmentRows}
+              keyPlaceholder="variable"
+              valuePlaceholder="value"
+            />
+          )}
+          {activeTab === "body" && (
+            <div className="body-editor">
+              <div className="segmented">
+                {BODY_TYPES.map((type) => (
+                  <button
+                    type="button"
+                    className={request.body.type === type ? "active" : ""}
+                    key={type}
+                    onClick={() => updateBody({ type })}
+                  >
+                    {bodyLabel(type)}
+                  </button>
+                ))}
+              </div>
+
+              {request.body.type === "JSON" || request.body.type === "RAW" ? (
+                <textarea
+                  className="code-input"
+                  value={request.body.raw}
+                  onChange={(event) => updateBody({ raw: event.target.value })}
+                  spellCheck={false}
+                  aria-label="Request body"
+                />
+              ) : request.body.type === "FORM_DATA" || request.body.type === "X_WWW_FORM_URLENCODED" ? (
+                <KeyValueEditor
+                  rows={request.body.formData}
+                  onChange={(rows) => updateBody({ formData: rows })}
+                  keyPlaceholder="field"
+                  valuePlaceholder="value"
+                />
+              ) : (
+                <div className="empty-state">
+                  <FileJson size={18} />
+                  <span>No body</span>
+                </div>
+              )}
+            </div>
+          )}
+          {activeTab === "curl" && (
+            <div className="curl-editor">
+              <textarea
+                className="code-input"
+                value={curlCommand}
+                onChange={(event) => setCurlCommand(event.target.value)}
+                spellCheck={false}
+                aria-label="cURL command"
+              />
+              <div className="curl-actions">
+                <button type="button" className="secondary-button" onClick={handleImportCurl}>
+                  <Upload size={16} />
+                  Import
+                </button>
+                <button type="button" className="secondary-button" onClick={handleExportCurl}>
+                  <Download size={16} />
+                  Export
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </section>
+
+      <aside className="response-panel">
+        <header className="response-header">
+          <div>
+            <h2>Response</h2>
+            {response && <span>{response.resolvedUrl}</span>}
+          </div>
+          {response && (
+            <div className="response-metrics">
+              <span className={response.statusCode < 400 ? "status-ok" : "status-bad"}>{response.statusCode}</span>
+              <span>
+                <Clock3 size={14} />
+                {response.responseTimeMs} ms
+              </span>
+              <span>{formatBytes(response.responseSizeBytes)}</span>
+            </div>
+          )}
+        </header>
+
+        {response ? (
+          <>
+            <div className="response-tabs">
+              <span>
+                <Braces size={15} />
+                Body
+              </span>
+            </div>
+            <pre className="response-body">{prettyResponseBody}</pre>
+            <div className="headers-list">
+              {Object.entries(response.headers).map(([key, values]) => (
+                <div className="header-row" key={key}>
+                  <strong>{key}</strong>
+                  <span>{values.join(", ")}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="empty-response">
+            <Braces size={22} />
+            <span>Awaiting response</span>
+          </div>
+        )}
+      </aside>
+    </main>
+  );
+}
+
+interface KeyValueEditorProps {
+  rows: KeyValue[];
+  onChange: (rows: KeyValue[]) => void;
+  keyPlaceholder: string;
+  valuePlaceholder: string;
+}
+
+function KeyValueEditor({ rows, onChange, keyPlaceholder, valuePlaceholder }: KeyValueEditorProps) {
+  function updateRow(index: number, patch: Partial<KeyValue>) {
+    onChange(rows.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)));
+  }
+
+  function removeRow(index: number) {
+    const nextRows = rows.filter((_, rowIndex) => rowIndex !== index);
+    onChange(nextRows.length > 0 ? nextRows : [emptyRow()]);
+  }
+
+  return (
+    <div className="kv-editor">
+      <div className="kv-heading">
+        <span>On</span>
+        <span>Key</span>
+        <span>Value</span>
+        <span />
+      </div>
+      {rows.map((row, index) => (
+        <div className="kv-row" key={index}>
+          <input
+            type="checkbox"
+            checked={row.enabled}
+            onChange={(event) => updateRow(index, { enabled: event.target.checked })}
+            aria-label="Enabled"
+          />
+          <input
+            value={row.key}
+            onChange={(event) => updateRow(index, { key: event.target.value })}
+            placeholder={keyPlaceholder}
+          />
+          <input
+            value={row.value}
+            onChange={(event) => updateRow(index, { value: event.target.value })}
+            placeholder={valuePlaceholder}
+          />
+          <button type="button" className="icon-button quiet" title="Remove row" onClick={() => removeRow(index)}>
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="add-row-button" onClick={() => onChange([...rows, emptyRow()])}>
+        <Plus size={15} />
+        Add row
+      </button>
+    </div>
+  );
+}
+
+function bodyLabel(type: BodyType) {
+  if (type === "X_WWW_FORM_URLENCODED") {
+    return "x-www-form";
+  }
+  if (type === "FORM_DATA") {
+    return "form-data";
+  }
+  return type.toLowerCase();
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

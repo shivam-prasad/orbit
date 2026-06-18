@@ -1,0 +1,24 @@
+.DS_Store
+.idea/
+.vscode/
+
+# Java
+backend/target/
+*.class
+
+# Node / frontend
+node_modules/
+.pnpm-store/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Tauri / Rust
+frontend/src-tauri/target/
+
+# Local Orbit data
+.orbit/
+orbit-workspace/
+
+# Logs
+*.log
