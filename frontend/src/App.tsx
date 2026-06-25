@@ -107,6 +107,7 @@ export default function App() {
   const [backendMessage, setBackendMessage] = useState(() =>
     isTauriRuntime() ? "Starting local Orbit backend." : "",
   );
+  const [backendLogPath, setBackendLogPath] = useState("");
 
   const activeCollection = collections.find((collection) => collection.id === activeCollectionId) ?? null;
 
@@ -142,9 +143,10 @@ export default function App() {
 
         setBackendStatus(status.state);
         setBackendMessage(status.message ?? "");
+        setBackendLogPath(status.logPath ?? "");
 
         if (status.state !== "running") {
-          throw new Error(status.message ?? "Orbit backend is unavailable.");
+          throw new Error(formatBackendFailure(status.message, status.logPath));
         }
 
         configureApiBaseUrl(status.baseUrl ?? defaultBackendBaseUrl());
@@ -386,7 +388,7 @@ export default function App() {
             </select>
           )}
           <div className="toolbar-actions">
-            {backendStatus === "starting" && <span className="notice">{backendMessage}</span>}
+            {backendStatus === "starting" && <span className="notice">{formatBackendFailure(backendMessage, backendLogPath)}</span>}
             {backendStatus === "failed" && backendMessage && !error && <span className="error-text">{backendMessage}</span>}
             {notice && <span className="notice">{notice}</span>}
             {error && <span className="error-text">{error}</span>}
@@ -644,4 +646,11 @@ function formatBytes(bytes: number) {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatBackendFailure(message = "Orbit backend is unavailable.", logPath = "") {
+  if (!logPath || message.includes(logPath)) {
+    return message;
+  }
+  return `${message} Log: ${logPath}`;
 }

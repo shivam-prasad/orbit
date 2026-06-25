@@ -14,7 +14,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![backend_status])
         .setup(|app| {
-            let backend_manager = Arc::new(BackendManager::new(app.path().resource_dir()?));
+            let backend_manager = Arc::new(BackendManager::new(
+                app.path().resource_dir()?,
+                app.path().app_log_dir()?,
+            ));
             backend_manager.start();
             app.manage(backend_manager);
             Ok(())

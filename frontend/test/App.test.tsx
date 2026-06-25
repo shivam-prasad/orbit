@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
@@ -11,6 +12,10 @@ import {
 } from "../src/api";
 import type { ApiRequest, RequestCollection, RequestExecutionResult } from "../src/types";
 
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+}));
+
 vi.mock("../src/api", () => ({
   configureApiBaseUrl: vi.fn(),
   executeRequest: vi.fn(),
@@ -20,6 +25,7 @@ vi.mock("../src/api", () => ({
   saveCollection: vi.fn(),
 }));
 
+const invokeMock = vi.mocked(invoke);
 const executeRequestMock = vi.mocked(executeRequest);
 const exportCurlMock = vi.mocked(exportCurl);
 const importCurlMock = vi.mocked(importCurl);
@@ -29,6 +35,7 @@ const saveCollectionMock = vi.mocked(saveCollection);
 describe("App", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     listCollectionsMock.mockResolvedValue([]);
     saveCollectionMock.mockImplementation(async (collection) => collection);
   });
@@ -135,6 +142,24 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("Missing environment variable(s): token")).toBeInTheDocument();
+  });
+
+  it("displays a meaningful sidecar startup failure message", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      configurable: true,
+      value: {},
+    });
+    invokeMock.mockResolvedValue({
+      state: "failed",
+      message: "Java was not found. Orbit requires Java 17 or newer to start the local backend.",
+      logPath: "/Users/dev/Library/Logs/dev.orbit.desktop/orbit-backend.log",
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText(/Java was not found/)).toBeInTheDocument();
+    expect(screen.getByText(/orbit-backend\.log/)).toBeInTheDocument();
+    expect(listCollectionsMock).not.toHaveBeenCalled();
   });
 
   it("cURL import populates request fields", async () => {

@@ -42,4 +42,17 @@ describe("backend runtime resolution", () => {
     expect(isTauriRuntime()).toBe(true);
     expect(invokeMock).toHaveBeenCalledWith("backend_status");
   });
+
+  it("returns a failed status when the backend manager command fails", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      configurable: true,
+      value: {},
+    });
+    invokeMock.mockRejectedValue(new Error("backend manager unavailable"));
+
+    await expect(resolveBackendRuntime()).resolves.toEqual({
+      state: "failed",
+      message: "backend manager unavailable",
+    });
+  });
 });
