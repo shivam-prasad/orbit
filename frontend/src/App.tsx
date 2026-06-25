@@ -14,12 +14,14 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  configureApiBaseUrl,
   executeRequest,
   exportCurl,
   importCurl,
   listCollections,
   saveCollection,
 } from "./api";
+import { defaultBackendBaseUrl, isTauriRuntime, resolveBackendRuntime } from "./runtime";
 import type {
   ApiRequest,
   BodyType,
@@ -31,6 +33,7 @@ import type {
 } from "./types";
 
 type RequestTab = "params" | "headers" | "body" | "environment" | "curl";
+type BackendStatus = "starting" | "running" | "failed";
 
 const HTTP_METHODS: HttpVerb[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const BODY_TYPES: BodyType[] = ["NONE", "JSON", "FORM_DATA", "X_WWW_FORM_URLENCODED", "RAW"];
@@ -98,6 +101,12 @@ export default function App() {
   const [isSending, setIsSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>(() =>
+    isTauriRuntime() ? "starting" : "running",
+  );
+  const [backendMessage, setBackendMessage] = useState(() =>
+    isTauriRuntime() ? "Starting local Orbit backend." : "",
+  );
 
   const activeCollection = collections.find((collection) => collection.id === activeCollectionId) ?? null;
 
@@ -123,16 +132,44 @@ export default function App() {
   }, [response]);
 
   useEffect(() => {
-    listCollections()
+    let cancelled = false;
+
+    resolveBackendRuntime()
+      .then((status) => {
+        if (cancelled) {
+          return [];
+        }
+
+        setBackendStatus(status.state);
+        setBackendMessage(status.message ?? "");
+
+        if (status.state !== "running") {
+          throw new Error(status.message ?? "Orbit backend is unavailable.");
+        }
+
+        configureApiBaseUrl(status.baseUrl ?? defaultBackendBaseUrl());
+        return listCollections();
+      })
       .then((items) => {
+        if (cancelled) {
+          return;
+        }
         setCollections(items);
         if (items[0]) {
           setActiveCollectionId(items[0].id);
         }
       })
       .catch((exception) => {
+        if (cancelled) {
+          return;
+        }
+        setBackendStatus("failed");
         setError(exception instanceof Error ? exception.message : "Unable to reach Orbit backend.");
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function runRequest() {
@@ -349,6 +386,8 @@ export default function App() {
             </select>
           )}
           <div className="toolbar-actions">
+            {backendStatus === "starting" && <span className="notice">{backendMessage}</span>}
+            {backendStatus === "failed" && backendMessage && !error && <span className="error-text">{backendMessage}</span>}
             {notice && <span className="notice">{notice}</span>}
             {error && <span className="error-text">{error}</span>}
             <button type="button" className="icon-button" title="Save request" onClick={persistRequest}>
@@ -378,7 +417,7 @@ export default function App() {
             placeholder="https://api.example.com/users/{{userId}}"
             aria-label="Request URL"
           />
-          <button type="button" className="send-button" onClick={runRequest} disabled={isSending}>
+          <button type="button" className="send-button" onClick={runRequest} disabled={isSending || backendStatus !== "running"}>
             <Send size={17} />
             {isSending ? "Sending" : "Send"}
           </button>

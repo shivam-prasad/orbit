@@ -19,6 +19,7 @@ frontend/test-results/
 # Tauri / Rust
 frontend/src-tauri/target/
 frontend/src-tauri/gen/schemas/
+frontend/src-tauri/resources/backend/*.jar
 
 # Local Orbit data
 .orbit/

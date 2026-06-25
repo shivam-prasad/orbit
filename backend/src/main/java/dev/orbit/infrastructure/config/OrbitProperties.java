@@ -11,6 +11,7 @@ public class OrbitProperties {
     private Path storageRoot = Path.of(System.getProperty("user.home"), ".orbit");
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration requestTimeout = Duration.ofSeconds(60);
+    private Path runtimePortFile;
 
     public Path getStorageRoot() {
         return storageRoot;
@@ -34,5 +35,13 @@ public class OrbitProperties {
 
     public void setRequestTimeout(Duration requestTimeout) {
         this.requestTimeout = requestTimeout;
+    }
+
+    public Path getRuntimePortFile() {
+        return runtimePortFile;
+    }
+
+    public void setRuntimePortFile(Path runtimePortFile) {
+        this.runtimePortFile = runtimePortFile;
     }
 }

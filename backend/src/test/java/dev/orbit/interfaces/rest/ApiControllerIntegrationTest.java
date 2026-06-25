@@ -196,6 +196,23 @@ class ApiControllerIntegrationTest {
         assertThat(response.getBody()).doesNotContainKeys("trace", "exception");
     }
 
+    @Test
+    void apiCorsAllowsTauriNativeOrigin() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setOrigin("http://tauri.localhost");
+        headers.setAccessControlRequestMethod(HttpMethod.GET);
+
+        ResponseEntity<Void> response = restTemplate.exchange(
+                "/api/collections",
+                HttpMethod.OPTIONS,
+                new HttpEntity<>(headers),
+                Void.class
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo("http://tauri.localhost");
+    }
+
     private HttpEntity<Object> jsonEntity(Object body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

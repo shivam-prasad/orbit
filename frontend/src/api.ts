@@ -1,9 +1,14 @@
 import type { ApiRequest, RequestCollection, RequestExecutionResult } from "./types";
+import { defaultBackendBaseUrl } from "./runtime";
 
-const API_BASE_URL = import.meta.env.VITE_ORBIT_API_BASE_URL ?? "http://localhost:8080";
+let apiBaseUrl = defaultBackendBaseUrl();
+
+export function configureApiBaseUrl(baseUrl: string) {
+  apiBaseUrl = baseUrl.replace(/\/$/, "");
+}
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",

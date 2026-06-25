@@ -12,6 +12,7 @@ import {
 import type { ApiRequest, RequestCollection, RequestExecutionResult } from "../src/types";
 
 vi.mock("../src/api", () => ({
+  configureApiBaseUrl: vi.fn(),
   executeRequest: vi.fn(),
   exportCurl: vi.fn(),
   importCurl: vi.fn(),
