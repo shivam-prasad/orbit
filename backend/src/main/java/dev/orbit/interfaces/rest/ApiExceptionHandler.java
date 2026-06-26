@@ -4,6 +4,7 @@ import dev.orbit.application.service.MissingVariableException;
 import dev.orbit.application.service.RequestPreparationException;
 import dev.orbit.application.usecase.CollectionPersistenceException;
 import dev.orbit.application.usecase.RequestExecutionException;
+import dev.orbit.application.usecase.RequestHistoryPersistenceException;
 import dev.orbit.infrastructure.curl.CurlParseException;
 import dev.orbit.infrastructure.filesystem.UnreadableCollectionException;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> storageError(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiError("storage_error", "Unable to access local collection storage."));
+    }
+
+    @ExceptionHandler(RequestHistoryPersistenceException.class)
+    public ResponseEntity<ApiError> historyStorageError(RequestHistoryPersistenceException exception) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ApiError("storage_error", "Unable to access local request history."));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

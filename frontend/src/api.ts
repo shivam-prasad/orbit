@@ -1,4 +1,4 @@
-import type { ApiRequest, RequestCollection, RequestExecutionResult } from "./types";
+import type { ApiRequest, RequestCollection, RequestExecutionResult, RequestHistoryEntry } from "./types";
 import { defaultBackendBaseUrl } from "./runtime";
 
 let apiBaseUrl = defaultBackendBaseUrl();
@@ -57,6 +57,16 @@ export function saveCollection(collection: RequestCollection) {
   return apiRequest<RequestCollection>("/api/collections", {
     method: "POST",
     body: JSON.stringify(collection),
+  });
+}
+
+export function listRequestHistory() {
+  return apiRequest<RequestHistoryEntry[]>("/api/history");
+}
+
+export function clearRequestHistory() {
+  return apiRequest<void>("/api/history", {
+    method: "DELETE",
   });
 }
 

@@ -13,14 +13,14 @@ Orbit/
       OrbitApplication.java
       domain/
         model/              Core request, response, collection, environment models
-        port/               Interfaces for transport, storage, IDs
+        port/               Interfaces for transport, collection storage, history storage, IDs
       application/
         service/            Variable resolution, request preparation
         usecase/            User-facing application actions
       infrastructure/
         config/             Spring configuration, CORS, properties, IDs
         curl/               cURL import/export
-        filesystem/         Local collection repository
+        filesystem/         Local collection and request history repositories
         http/               JDK HttpClient adapter
         runtime/            Sidecar runtime port publication
         security/           Sidecar token authentication filter
@@ -40,8 +40,8 @@ Orbit/
       prepare-sidecar.mjs   Builds and stages backend JAR for Tauri resources
     index.html
     src/
-      App.tsx               Workbench UI and backend availability state
-      api.ts                Frontend API client and sidecar token header handling
+      App.tsx               Workbench UI, response viewer, history, backend availability state
+      api.ts                Frontend API client, history calls, sidecar token header handling
       runtime.ts            Browser/Tauri backend runtime resolution
       types.ts              Shared frontend request/response types
       main.tsx

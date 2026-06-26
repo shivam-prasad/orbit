@@ -8,9 +8,11 @@ import dev.orbit.application.usecase.SaveCollectionUseCase;
 import dev.orbit.domain.port.CollectionRepository;
 import dev.orbit.domain.port.HttpTransport;
 import dev.orbit.domain.port.IdGenerator;
+import dev.orbit.domain.port.RequestHistoryRepository;
 import dev.orbit.infrastructure.curl.CurlCommandExporter;
 import dev.orbit.infrastructure.curl.CurlCommandParser;
 import dev.orbit.infrastructure.filesystem.FileSystemCollectionRepository;
+import dev.orbit.infrastructure.filesystem.FileSystemRequestHistoryRepository;
 import dev.orbit.infrastructure.http.JdkHttpTransport;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -52,6 +54,11 @@ public class ApplicationConfig {
     }
 
     @Bean
+    RequestHistoryRepository requestHistoryRepository(OrbitProperties properties, ObjectMapper objectMapper) {
+        return new FileSystemRequestHistoryRepository(properties.getStorageRoot(), objectMapper);
+    }
+
+    @Bean
     EnvironmentVariableResolver environmentVariableResolver() {
         return new EnvironmentVariableResolver();
     }
@@ -62,8 +69,14 @@ public class ApplicationConfig {
     }
 
     @Bean
-    ExecuteRequestUseCase executeRequestUseCase(RequestPreparationService preparationService, HttpTransport transport) {
-        return new ExecuteRequestUseCase(preparationService, transport);
+    ExecuteRequestUseCase executeRequestUseCase(
+            RequestPreparationService preparationService,
+            HttpTransport transport,
+            RequestHistoryRepository historyRepository,
+            IdGenerator idGenerator,
+            Clock clock
+    ) {
+        return new ExecuteRequestUseCase(preparationService, transport, historyRepository, idGenerator, clock);
     }
 
     @Bean

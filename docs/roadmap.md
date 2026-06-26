@@ -18,6 +18,8 @@
 - Random local backend port publication and `/actuator/health` readiness.
 - Sidecar startup diagnostics and local backend log capture.
 - Per-launch sidecar API token for `/api/**` requests.
+- Polished response viewer with Body, Headers, and Raw sections.
+- Local request history capped to the latest 50 executed requests.
 
 ## Next Recommended Milestones
 

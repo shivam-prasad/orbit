@@ -4,33 +4,39 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import {
+  clearRequestHistory,
   configureApiBaseUrl,
   executeRequest,
   exportCurl,
   importCurl,
+  listRequestHistory,
   listCollections,
   saveCollection,
 } from "../src/api";
-import type { ApiRequest, RequestCollection, RequestExecutionResult } from "../src/types";
+import type { ApiRequest, RequestCollection, RequestExecutionResult, RequestHistoryEntry } from "../src/types";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
 
 vi.mock("../src/api", () => ({
+  clearRequestHistory: vi.fn(),
   configureApiBaseUrl: vi.fn(),
   executeRequest: vi.fn(),
   exportCurl: vi.fn(),
   importCurl: vi.fn(),
+  listRequestHistory: vi.fn(),
   listCollections: vi.fn(),
   saveCollection: vi.fn(),
 }));
 
 const invokeMock = vi.mocked(invoke);
+const clearRequestHistoryMock = vi.mocked(clearRequestHistory);
 const configureApiBaseUrlMock = vi.mocked(configureApiBaseUrl);
 const executeRequestMock = vi.mocked(executeRequest);
 const exportCurlMock = vi.mocked(exportCurl);
 const importCurlMock = vi.mocked(importCurl);
+const listRequestHistoryMock = vi.mocked(listRequestHistory);
 const listCollectionsMock = vi.mocked(listCollections);
 const saveCollectionMock = vi.mocked(saveCollection);
 
@@ -39,7 +45,9 @@ describe("App", () => {
     vi.clearAllMocks();
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     listCollectionsMock.mockResolvedValue([]);
+    listRequestHistoryMock.mockResolvedValue([]);
     saveCollectionMock.mockImplementation(async (collection) => collection);
+    clearRequestHistoryMock.mockResolvedValue(undefined);
   });
 
   it("renders request builder sections", async () => {
@@ -126,13 +134,36 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("201")).toBeInTheDocument();
+    expect(screen.getByText("42 ms")).toBeInTheDocument();
+    expect(screen.getByText("11 B")).toBeInTheDocument();
+    expect(screen.getByText(/"ok": true/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Headers" }));
     expect(screen.getByText("content-type")).toBeInTheDocument();
     expect(screen.getByText("application/json")).toBeInTheDocument();
-    expect(screen.getByText(/"ok": true/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Raw" }));
+    expect(screen.getByLabelText("Raw response")).toHaveTextContent('{"ok":true}');
     expect(executeRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({ method: "GET", url: "https://httpbin.org/get" }),
       expect.objectContaining({ baseUrl: "https://httpbin.org" }),
     );
+  });
+
+  it("falls back to raw text when the response body is not JSON", async () => {
+    const user = userEvent.setup();
+    executeRequestMock.mockResolvedValue({
+      ...sampleExecutionResult(),
+      headers: { "content-type": ["text/plain"] },
+      body: "plain response",
+      responseSizeBytes: 14,
+    });
+
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByLabelText("Response body")).toHaveTextContent("plain response");
   });
 
   it("displays a meaningful API error message", async () => {
@@ -143,7 +174,40 @@ describe("App", () => {
 
     await user.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText("Missing environment variable(s): token")).toBeInTheDocument();
+    expect(await screen.findAllByText("Missing environment variable(s): token")).not.toHaveLength(0);
+  });
+
+  it("renders request history and restores a selected request", async () => {
+    const user = userEvent.setup();
+    listRequestHistoryMock.mockResolvedValue([sampleHistoryEntry()]);
+
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /POST Create User/ }));
+
+    expect(screen.getByLabelText<HTMLSelectElement>("HTTP method")).toHaveValue("POST");
+    expect(screen.getByLabelText("Request URL")).toHaveValue("https://api.example.com/users");
+
+    await user.click(screen.getByRole("button", { name: "headers" }));
+    expect(screen.getByDisplayValue("Authorization")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Bearer secret")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "body" }));
+    expect(screen.getByLabelText("Request body")).toHaveValue('{"name":"Ada"}');
+  });
+
+  it("clears request history", async () => {
+    const user = userEvent.setup();
+    listRequestHistoryMock.mockResolvedValue([sampleHistoryEntry()]);
+
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: /POST Create User/ })).toBeInTheDocument();
+
+    await user.click(screen.getByTitle("Clear history"));
+
+    await waitFor(() => expect(clearRequestHistoryMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("No history yet")).toBeInTheDocument();
   });
 
   it("displays a meaningful sidecar startup failure message", async () => {
@@ -159,8 +223,8 @@ describe("App", () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/Java was not found/)).toBeInTheDocument();
-    expect(screen.getByText(/orbit-backend\.log/)).toBeInTheDocument();
+    expect(await screen.findAllByText(/Java was not found/)).not.toHaveLength(0);
+    expect(screen.getAllByText(/orbit-backend\.log/)).not.toHaveLength(0);
     expect(listCollectionsMock).not.toHaveBeenCalled();
   });
 
@@ -253,5 +317,23 @@ function sampleExecutionResult(): RequestExecutionResult {
     body: '{"ok":true}',
     responseTimeMs: 42,
     responseSizeBytes: 11,
+  };
+}
+
+function sampleHistoryEntry(): RequestHistoryEntry {
+  return {
+    id: "hist_create_user",
+    executedAt: "2026-06-27T00:00:00Z",
+    statusCode: 201,
+    request: {
+      id: "req_create_user",
+      name: "Create User",
+      method: "POST",
+      url: "https://api.example.com/users",
+      headers: [{ key: "Authorization", value: "Bearer secret", enabled: true }],
+      queryParameters: [{ key: "active", value: "true", enabled: true }],
+      body: { type: "JSON", raw: '{"name":"Ada"}', formData: [] },
+      folderId: "",
+    },
   };
 }

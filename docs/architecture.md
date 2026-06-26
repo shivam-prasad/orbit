@@ -144,9 +144,11 @@ Phase 1 uses filesystem storage:
   collections/
     collection-id/
       collection.json
+  history/
+    requests.json
 ```
 
-This format is easy to diff, back up, and move into a Git repository. SQLite can be introduced later for local indexes, history, search, and high-volume metadata without replacing collection files as the source of truth.
+Collection files are easy to diff, back up, and move into a Git repository. Request history is kept as a local JSON file capped to the latest 50 executions. SQLite can be introduced later for local indexes, richer history, search, and high-volume metadata without replacing collection files as the source of truth.
 
 ## Variable Resolution
 
@@ -177,6 +179,7 @@ Plugins should depend on domain/application contracts, not controller internals.
 - Orbit does not bundle a JRE yet.
 - The sidecar backend is a Spring Boot JAR, not a native binary.
 - Sidecar auth protects `/api/**` from casual local access, but it is not a hard sandbox against same-user local process inspection.
+- Request history stores executed request URLs, headers, and bodies as plain local JSON with no secret redaction yet.
 - Tauri packaging is verified locally but not yet covered by CI.
 - Secret storage is not yet backed by OS credential stores.
-- Collections are filesystem JSON only; SQLite indexing and request history are future work.
+- Collections and request history are filesystem JSON only; SQLite indexing and richer history are future work.

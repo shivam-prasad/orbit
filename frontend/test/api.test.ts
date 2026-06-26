@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configureApiBaseUrl, listCollections, SIDECAR_AUTH_HEADER } from "../src/api";
+import { clearRequestHistory, configureApiBaseUrl, listCollections, listRequestHistory, SIDECAR_AUTH_HEADER } from "../src/api";
 
 describe("API client runtime configuration", () => {
   beforeEach(() => {
@@ -37,6 +37,28 @@ describe("API client runtime configuration", () => {
         headers: expect.objectContaining({
           [SIDECAR_AUTH_HEADER]: "sidecar-token",
         }),
+      }),
+    );
+  });
+
+  it("lists and clears request history through the backend API", async () => {
+    const fetchMock = mockFetch([]);
+
+    await listRequestHistory();
+    await clearRequestHistory();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8080/api/history",
+      expect.objectContaining({
+        headers: expect.any(Object),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8080/api/history",
+      expect.objectContaining({
+        method: "DELETE",
       }),
     );
   });

@@ -128,6 +128,106 @@ button {
   overflow: auto;
 }
 
+.history-panel {
+  display: flex;
+  max-height: 260px;
+  min-height: 140px;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #ebe7dd;
+}
+
+.sidebar-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  color: #55524b;
+  font-size: 12px;
+  font-weight: 780;
+}
+
+.sidebar-section-heading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+
+.history-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #34332f;
+  text-align: left;
+}
+
+.history-item:hover {
+  background: #f3ead9;
+}
+
+.history-summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-summary strong,
+.history-summary small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-summary strong {
+  font-size: 12px;
+}
+
+.history-summary small,
+.history-empty {
+  color: #77736b;
+  font-size: 11px;
+}
+
+.history-empty {
+  padding: 10px 2px;
+}
+
+.history-status {
+  justify-self: end;
+  min-width: 34px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 780;
+  line-height: 22px;
+  text-align: center;
+}
+
+.history-status.ok {
+  background: #dff1e9;
+  color: #11675d;
+}
+
+.history-status.bad {
+  background: #f8e0dc;
+  color: #a43434;
+}
+
 .collection-group {
   display: flex;
   flex-direction: column;
@@ -453,6 +553,10 @@ button {
   color: #77736b;
 }
 
+.empty-state.compact {
+  min-height: 160px;
+}
+
 .response-panel {
   display: flex;
   min-width: 0;
@@ -511,6 +615,23 @@ button {
   font-weight: 760;
 }
 
+.response-tabs button {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  gap: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #66635c;
+  font-weight: 760;
+}
+
+.response-tabs button.active {
+  border-color: #167a6f;
+  color: #202124;
+}
+
 .response-body {
   flex: 1;
   min-height: 280px;
@@ -530,6 +651,7 @@ button {
 
 .headers-list {
   display: flex;
+  flex: 1;
   max-height: 32vh;
   flex-direction: column;
   overflow: auto;
@@ -549,6 +671,12 @@ button {
 .header-row strong,
 .header-row span {
   overflow-wrap: anywhere;
+}
+
+.error-response {
+  color: #b64141;
+  padding: 18px;
+  text-align: center;
 }
 
 @media (max-width: 1180px) {

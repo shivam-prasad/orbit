@@ -54,6 +54,13 @@ export interface RequestExecutionResult {
   responseSizeBytes: number;
 }
 
+export interface RequestHistoryEntry {
+  id: string;
+  request: ApiRequest;
+  executedAt: string;
+  statusCode: number;
+}
+
 export interface ApiError {
   code: string;
   message: string;

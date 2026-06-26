@@ -7,6 +7,7 @@ import {
   Download,
   FileJson,
   FolderPlus,
+  History,
   Plus,
   Save,
   Send,
@@ -14,10 +15,12 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  clearRequestHistory,
   configureApiBaseUrl,
   executeRequest,
   exportCurl,
   importCurl,
+  listRequestHistory,
   listCollections,
   saveCollection,
 } from "./api";
@@ -30,9 +33,11 @@ import type {
   KeyValue,
   RequestCollection,
   RequestExecutionResult,
+  RequestHistoryEntry,
 } from "./types";
 
 type RequestTab = "params" | "headers" | "body" | "environment" | "curl";
+type ResponseTab = "body" | "headers" | "raw";
 type BackendStatus = "starting" | "running" | "failed";
 
 const HTTP_METHODS: HttpVerb[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
@@ -96,7 +101,9 @@ export default function App() {
     { key: "token", value: "", enabled: false },
     emptyRow(),
   ]);
+  const [history, setHistory] = useState<RequestHistoryEntry[]>([]);
   const [response, setResponse] = useState<RequestExecutionResult | null>(null);
+  const [activeResponseTab, setActiveResponseTab] = useState<ResponseTab>("body");
   const [curlCommand, setCurlCommand] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -121,7 +128,7 @@ export default function App() {
     [environmentRows],
   );
 
-  const prettyResponseBody = useMemo(() => {
+  const formattedResponseBody = useMemo(() => {
     if (!response?.body) {
       return "";
     }
@@ -135,10 +142,11 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
 
-    resolveBackendRuntime()
-      .then((status) => {
+    async function initialize() {
+      try {
+        const status = await resolveBackendRuntime();
         if (cancelled) {
-          return [];
+          return;
         }
 
         setBackendStatus(status.state);
@@ -150,24 +158,29 @@ export default function App() {
         }
 
         configureApiBaseUrl(status.baseUrl ?? defaultBackendBaseUrl(), status.authToken);
-        return listCollections();
-      })
-      .then((items) => {
+        const [items, historyItems] = await Promise.all([
+          listCollections(),
+          listRequestHistory().catch(() => [] as RequestHistoryEntry[]),
+        ]);
+
         if (cancelled) {
           return;
         }
         setCollections(items);
+        setHistory(historyItems);
         if (items[0]) {
           setActiveCollectionId(items[0].id);
         }
-      })
-      .catch((exception) => {
+      } catch (exception) {
         if (cancelled) {
           return;
         }
         setBackendStatus("failed");
         setError(exception instanceof Error ? exception.message : "Unable to reach Orbit backend.");
-      });
+      }
+    }
+
+    void initialize();
 
     return () => {
       cancelled = true;
@@ -181,7 +194,10 @@ export default function App() {
     try {
       const result = await executeRequest(request, environment);
       setResponse(result);
+      setActiveResponseTab("body");
+      refreshHistory();
     } catch (exception) {
+      setResponse(null);
       setError(exception instanceof Error ? exception.message : "Request failed.");
     } finally {
       setIsSending(false);
@@ -265,6 +281,34 @@ export default function App() {
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "Unable to export cURL.");
     }
+  }
+
+  async function handleClearHistory() {
+    setError("");
+    setNotice("");
+    try {
+      await clearRequestHistory();
+      setHistory([]);
+      setNotice("History cleared");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to clear history.");
+    }
+  }
+
+  function restoreHistoryEntry(entry: RequestHistoryEntry) {
+    setRequest(entry.request);
+    setResponse(null);
+    setActiveTab("params");
+    setNotice("Restored from history");
+    setError("");
+  }
+
+  function refreshHistory() {
+    listRequestHistory()
+      .then(setHistory)
+      .catch(() => {
+        setNotice("Sent");
+      });
   }
 
   function updateRequest(patch: Partial<ApiRequest>) {
@@ -362,6 +406,41 @@ export default function App() {
             })
           )}
         </div>
+
+        <section className="history-panel" aria-label="Request history">
+          <div className="sidebar-section-heading">
+            <span>
+              <History size={14} />
+              History
+            </span>
+            <button type="button" className="icon-button quiet" title="Clear history" onClick={handleClearHistory}>
+              <Trash2 size={14} />
+            </button>
+          </div>
+          <div className="history-list">
+            {history.length === 0 ? (
+              <div className="history-empty">No history yet</div>
+            ) : (
+              history.map((entry) => (
+                <button
+                  type="button"
+                  className="history-item"
+                  key={entry.id}
+                  onClick={() => restoreHistoryEntry(entry)}
+                >
+                  <span className={`method-pill ${entry.request.method.toLowerCase()}`}>{entry.request.method}</span>
+                  <span className="history-summary">
+                    <strong>{entry.request.name || entry.request.url}</strong>
+                    <small>{entry.request.url}</small>
+                  </span>
+                  <span className={entry.statusCode < 400 ? "history-status ok" : "history-status bad"}>
+                    {entry.statusCode}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
       </aside>
 
       <section className="workspace">
@@ -545,22 +624,49 @@ export default function App() {
 
         {response ? (
           <>
-            <div className="response-tabs">
-              <span>
-                <Braces size={15} />
-                Body
-              </span>
-            </div>
-            <pre className="response-body">{prettyResponseBody}</pre>
-            <div className="headers-list">
-              {Object.entries(response.headers).map(([key, values]) => (
-                <div className="header-row" key={key}>
-                  <strong>{key}</strong>
-                  <span>{values.join(", ")}</span>
-                </div>
+            <nav className="response-tabs" aria-label="Response sections">
+              {(["body", "headers", "raw"] as ResponseTab[]).map((tab) => (
+                <button
+                  type="button"
+                  className={activeResponseTab === tab ? "active" : ""}
+                  key={tab}
+                  onClick={() => setActiveResponseTab(tab)}
+                >
+                  {tab === "body" && <Braces size={15} />}
+                  {responseTabLabel(tab)}
+                </button>
               ))}
-            </div>
+            </nav>
+            {activeResponseTab === "body" && (
+              <pre className="response-body" aria-label="Response body">
+                {formattedResponseBody}
+              </pre>
+            )}
+            {activeResponseTab === "headers" && (
+              <div className="headers-list" aria-label="Response headers">
+                {Object.entries(response.headers).length === 0 ? (
+                  <div className="empty-state compact">No headers</div>
+                ) : (
+                  Object.entries(response.headers).map(([key, values]) => (
+                    <div className="header-row" key={key}>
+                      <strong>{key}</strong>
+                      <span>{values.join(", ")}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+            {activeResponseTab === "raw" && (
+              <pre className="response-body" aria-label="Raw response">
+                {response.body}
+              </pre>
+            )}
           </>
+        ) : error ? (
+          <div className="empty-response error-response">
+            <Braces size={22} />
+            <span>{error}</span>
+          </div>
         ) : (
           <div className="empty-response">
             <Braces size={22} />
@@ -636,6 +742,10 @@ function bodyLabel(type: BodyType) {
     return "form-data";
   }
   return type.toLowerCase();
+}
+
+function responseTabLabel(tab: ResponseTab) {
+  return tab[0].toUpperCase() + tab.slice(1);
 }
 
 function formatBytes(bytes: number) {

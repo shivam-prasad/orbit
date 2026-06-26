@@ -130,6 +130,67 @@ class ApiControllerIntegrationTest {
     }
 
     @Test
+    void executedRequestsAreAddedToHistoryAndHistoryCanBeCleared() {
+        restTemplate.delete("/api/history");
+
+        ApiRequest request = new ApiRequest(
+                "req_history",
+                "History Probe",
+                HttpVerb.GET,
+                "http://127.0.0.1:" + port + "/actuator/health",
+                List.of(KeyValue.enabled("X-Orbit-Test", "history")),
+                List.of(),
+                RequestBody.none(),
+                "",
+                null,
+                null
+        );
+
+        ResponseEntity<Map<String, Object>> executed = restTemplate.exchange(
+                "/api/requests/execute",
+                HttpMethod.POST,
+                jsonEntity(Map.of("request", request, "environment", Map.of())),
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(executed.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<List<Map<String, Object>>> history = restTemplate.exchange(
+                "/api/history",
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(history.getBody()).isNotNull();
+        assertThat(history.getBody()).hasSize(1);
+        assertThat(history.getBody().get(0)).containsEntry("statusCode", 200);
+        assertThat(history.getBody().get(0).get("request").toString()).contains("History Probe");
+
+        ResponseEntity<Void> cleared = restTemplate.exchange(
+                "/api/history",
+                HttpMethod.DELETE,
+                null,
+                Void.class
+        );
+
+        assertThat(cleared.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        ResponseEntity<List<Map<String, Object>>> afterClear = restTemplate.exchange(
+                "/api/history",
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(afterClear.getBody()).isEmpty();
+    }
+
+    @Test
     void curlCanBeImported() {
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/curl/import",
