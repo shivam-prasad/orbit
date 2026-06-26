@@ -1,4 +1,10 @@
-import type { ApiRequest, RequestCollection, RequestExecutionResult, RequestHistoryEntry } from "./types";
+import type {
+  ApiRequest,
+  OrbitEnvironment,
+  RequestCollection,
+  RequestExecutionResult,
+  RequestHistoryEntry,
+} from "./types";
 import { defaultBackendBaseUrl } from "./runtime";
 
 let apiBaseUrl = defaultBackendBaseUrl();
@@ -42,10 +48,15 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function executeRequest(request: ApiRequest, environment: Record<string, string>, saveToHistory = true) {
+export function executeRequest(
+  request: ApiRequest,
+  environment: Record<string, string>,
+  saveToHistory = true,
+  environmentId = "",
+) {
   return apiRequest<RequestExecutionResult>("/api/requests/execute", {
     method: "POST",
-    body: JSON.stringify({ request, environment, saveToHistory }),
+    body: JSON.stringify({ request, environment, environmentId, saveToHistory }),
   });
 }
 
@@ -67,6 +78,17 @@ export function listRequestHistory() {
 export function clearRequestHistory() {
   return apiRequest<void>("/api/history", {
     method: "DELETE",
+  });
+}
+
+export function listEnvironments() {
+  return apiRequest<OrbitEnvironment[]>("/api/environments");
+}
+
+export function saveEnvironment(environment: OrbitEnvironment) {
+  return apiRequest<OrbitEnvironment>("/api/environments", {
+    method: "POST",
+    body: JSON.stringify(environment),
   });
 }
 

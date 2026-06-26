@@ -6,12 +6,14 @@ import dev.orbit.application.service.RequestPreparationService;
 import dev.orbit.application.usecase.ExecuteRequestUseCase;
 import dev.orbit.application.usecase.SaveCollectionUseCase;
 import dev.orbit.domain.port.CollectionRepository;
+import dev.orbit.domain.port.EnvironmentRepository;
 import dev.orbit.domain.port.HttpTransport;
 import dev.orbit.domain.port.IdGenerator;
 import dev.orbit.domain.port.RequestHistoryRepository;
 import dev.orbit.infrastructure.curl.CurlCommandExporter;
 import dev.orbit.infrastructure.curl.CurlCommandParser;
 import dev.orbit.infrastructure.filesystem.FileSystemCollectionRepository;
+import dev.orbit.infrastructure.filesystem.FileSystemEnvironmentRepository;
 import dev.orbit.infrastructure.filesystem.FileSystemRequestHistoryRepository;
 import dev.orbit.infrastructure.http.JdkHttpTransport;
 import org.springframework.context.annotation.Bean;
@@ -51,6 +53,11 @@ public class ApplicationConfig {
     @Bean
     CollectionRepository collectionRepository(OrbitProperties properties, ObjectMapper objectMapper) {
         return new FileSystemCollectionRepository(properties.getStorageRoot(), objectMapper);
+    }
+
+    @Bean
+    EnvironmentRepository environmentRepository(OrbitProperties properties, ObjectMapper objectMapper) {
+        return new FileSystemEnvironmentRepository(properties.getStorageRoot(), objectMapper);
     }
 
     @Bean

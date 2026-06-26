@@ -3,6 +3,7 @@ package dev.orbit.interfaces.rest;
 import dev.orbit.application.service.MissingVariableException;
 import dev.orbit.application.service.RequestPreparationException;
 import dev.orbit.application.usecase.CollectionPersistenceException;
+import dev.orbit.application.usecase.EnvironmentPersistenceException;
 import dev.orbit.application.usecase.RequestExecutionException;
 import dev.orbit.application.usecase.RequestHistoryPersistenceException;
 import dev.orbit.infrastructure.curl.CurlParseException;
@@ -38,6 +39,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> historyStorageError(RequestHistoryPersistenceException exception) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiError("storage_error", "Unable to access local request history."));
+    }
+
+    @ExceptionHandler(EnvironmentPersistenceException.class)
+    public ResponseEntity<ApiError> environmentStorageError(EnvironmentPersistenceException exception) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ApiError("storage_error", "Unable to access local environment storage."));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

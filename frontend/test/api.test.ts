@@ -3,8 +3,10 @@ import {
   clearRequestHistory,
   configureApiBaseUrl,
   executeRequest,
+  listEnvironments,
   listCollections,
   listRequestHistory,
+  saveEnvironment,
   SIDECAR_AUTH_HEADER,
 } from "../src/api";
 
@@ -70,7 +72,7 @@ describe("API client runtime configuration", () => {
     );
   });
 
-  it("sends saveToHistory false when request history is disabled", async () => {
+  it("sends saveToHistory false and environment id when request history is disabled", async () => {
     const fetchMock = mockFetch({
       resolvedUrl: "https://api.example.com",
       method: "GET",
@@ -94,6 +96,7 @@ describe("API client runtime configuration", () => {
       },
       {},
       false,
+      "default",
     );
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -101,6 +104,39 @@ describe("API client runtime configuration", () => {
       expect.objectContaining({
         method: "POST",
         body: expect.stringContaining('"saveToHistory":false'),
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/requests/execute",
+      expect.objectContaining({
+        body: expect.stringContaining('"environmentId":"default"'),
+      }),
+    );
+  });
+
+  it("lists and saves environments through the backend API", async () => {
+    const fetchMock = mockFetch([{ id: "default", name: "Default", variables: { baseUrl: "https://api.example.com" } }]);
+
+    await listEnvironments();
+    await saveEnvironment({
+      id: "default",
+      name: "Default",
+      variables: { baseUrl: "https://api.example.com" },
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8080/api/environments",
+      expect.objectContaining({
+        headers: expect.any(Object),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8080/api/environments",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"baseUrl":"https://api.example.com"'),
       }),
     );
   });

@@ -13,14 +13,14 @@ Orbit/
       OrbitApplication.java
       domain/
         model/              Core request, response, collection, environment models
-        port/               Interfaces for transport, collection storage, history storage, IDs
+        port/               Interfaces for transport, collection storage, environment storage, history storage, IDs
       application/
         service/            Variable resolution, request preparation
         usecase/            User-facing application actions
       infrastructure/
         config/             Spring configuration, CORS, properties, IDs
         curl/               cURL import/export
-        filesystem/         Local collection and request history repositories
+        filesystem/         Local collection, environment, and request history repositories
         http/               JDK HttpClient adapter
         runtime/            Sidecar runtime port publication
         security/           Sidecar token authentication filter

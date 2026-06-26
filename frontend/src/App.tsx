@@ -20,9 +20,11 @@ import {
   executeRequest,
   exportCurl,
   importCurl,
+  listEnvironments,
   listRequestHistory,
   listCollections,
   saveCollection,
+  saveEnvironment,
 } from "./api";
 import { defaultBackendBaseUrl, isTauriRuntime, resolveBackendRuntime } from "./runtime";
 import type {
@@ -31,6 +33,7 @@ import type {
   CollectionFolder,
   HttpVerb,
   KeyValue,
+  OrbitEnvironment,
   RequestCollection,
   RequestExecutionResult,
   RequestHistoryEntry,
@@ -91,16 +94,37 @@ function createFolder(): CollectionFolder {
   };
 }
 
+function fallbackEnvironment(): OrbitEnvironment {
+  return {
+    id: "default",
+    name: "Default",
+    variables: { baseUrl: "https://httpbin.org" },
+  };
+}
+
+function rowsFromVariables(variables: Record<string, string>): KeyValue[] {
+  const rows = Object.entries(variables).map(([key, value]) => ({ key, value, enabled: true }));
+  return rows.length === 0 ? [emptyRow()] : [...rows, emptyRow()];
+}
+
+function variablesFromRows(rows: KeyValue[]) {
+  return Object.fromEntries(
+    rows
+      .filter((row) => row.enabled && row.key.trim())
+      .map((row) => [row.key.trim(), row.value]),
+  );
+}
+
 export default function App() {
   const [collections, setCollections] = useState<RequestCollection[]>([]);
   const [activeCollectionId, setActiveCollectionId] = useState("");
+  const [environments, setEnvironments] = useState<OrbitEnvironment[]>([fallbackEnvironment()]);
+  const [activeEnvironmentId, setActiveEnvironmentId] = useState("default");
   const [request, setRequest] = useState<ApiRequest>(() => createRequest());
   const [activeTab, setActiveTab] = useState<RequestTab>("params");
-  const [environmentRows, setEnvironmentRows] = useState<KeyValue[]>([
-    { key: "baseUrl", value: "https://httpbin.org", enabled: true },
-    { key: "token", value: "", enabled: false },
-    emptyRow(),
-  ]);
+  const [environmentRows, setEnvironmentRows] = useState<KeyValue[]>(() =>
+    rowsFromVariables(fallbackEnvironment().variables),
+  );
   const [history, setHistory] = useState<RequestHistoryEntry[]>([]);
   const [response, setResponse] = useState<RequestExecutionResult | null>(null);
   const [activeResponseTab, setActiveResponseTab] = useState<ResponseTab>("body");
@@ -118,14 +142,11 @@ export default function App() {
   const [backendLogPath, setBackendLogPath] = useState("");
 
   const activeCollection = collections.find((collection) => collection.id === activeCollectionId) ?? null;
+  const activeEnvironment =
+    environments.find((environment) => environment.id === activeEnvironmentId) ?? fallbackEnvironment();
 
   const environment = useMemo(
-    () =>
-      Object.fromEntries(
-        environmentRows
-          .filter((row) => row.enabled && row.key.trim())
-          .map((row) => [row.key.trim(), row.value]),
-      ),
+    () => variablesFromRows(environmentRows),
     [environmentRows],
   );
 
@@ -159,9 +180,10 @@ export default function App() {
         }
 
         configureApiBaseUrl(status.baseUrl ?? defaultBackendBaseUrl(), status.authToken);
-        const [items, historyItems] = await Promise.all([
+        const [items, historyItems, environmentItems] = await Promise.all([
           listCollections(),
           listRequestHistory().catch(() => [] as RequestHistoryEntry[]),
+          listEnvironments().catch(() => [fallbackEnvironment()]),
         ]);
 
         if (cancelled) {
@@ -169,6 +191,10 @@ export default function App() {
         }
         setCollections(items);
         setHistory(historyItems);
+        setEnvironments(environmentItems);
+        const nextEnvironment = environmentItems[0] ?? fallbackEnvironment();
+        setActiveEnvironmentId(nextEnvironment.id);
+        setEnvironmentRows(rowsFromVariables(nextEnvironment.variables));
         if (items[0]) {
           setActiveCollectionId(items[0].id);
         }
@@ -193,7 +219,7 @@ export default function App() {
     setError("");
     setNotice("");
     try {
-      const result = await executeRequest(request, environment, saveToHistory);
+      const result = await executeRequest(request, environment, saveToHistory, activeEnvironmentId);
       setResponse(result);
       setActiveResponseTab("body");
       if (saveToHistory) {
@@ -298,6 +324,30 @@ export default function App() {
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "Unable to clear history.");
     }
+  }
+
+  async function handleSaveEnvironment() {
+    setError("");
+    setNotice("");
+    try {
+      const saved = await saveEnvironment({
+        id: activeEnvironment.id,
+        name: activeEnvironment.name || "Default",
+        variables: environment,
+      });
+      setEnvironments((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setActiveEnvironmentId(saved.id);
+      setEnvironmentRows(rowsFromVariables(saved.variables));
+      setNotice("Environment saved");
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Unable to save environment.");
+    }
+  }
+
+  function activateEnvironment(environmentId: string) {
+    const nextEnvironment = environments.find((item) => item.id === environmentId) ?? fallbackEnvironment();
+    setActiveEnvironmentId(nextEnvironment.id);
+    setEnvironmentRows(rowsFromVariables(nextEnvironment.variables));
   }
 
   function restoreHistoryEntry(entry: RequestHistoryEntry) {
@@ -550,12 +600,37 @@ export default function App() {
             />
           )}
           {activeTab === "environment" && (
-            <KeyValueEditor
-              rows={environmentRows}
-              onChange={setEnvironmentRows}
-              keyPlaceholder="variable"
-              valuePlaceholder="value"
-            />
+            <div className="environment-editor">
+              <div className="environment-toolbar">
+                <label>
+                  <span>Active environment</span>
+                  <select
+                    value={activeEnvironmentId}
+                    onChange={(event) => activateEnvironment(event.target.value)}
+                    aria-label="Active environment"
+                  >
+                    {environments.map((environment) => (
+                      <option key={environment.id} value={environment.id}>
+                        {environment.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="secondary-button" onClick={handleSaveEnvironment}>
+                  <Save size={16} />
+                  Save variables
+                </button>
+              </div>
+              <KeyValueEditor
+                rows={environmentRows}
+                onChange={setEnvironmentRows}
+                keyPlaceholder="variable"
+                valuePlaceholder="value"
+              />
+              <p className="environment-note">
+                Environment values are stored locally in plaintext. Avoid saving sensitive tokens or secrets.
+              </p>
+            </div>
           )}
           {activeTab === "body" && (
             <div className="body-editor">

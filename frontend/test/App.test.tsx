@@ -9,11 +9,19 @@ import {
   executeRequest,
   exportCurl,
   importCurl,
+  listEnvironments,
   listRequestHistory,
   listCollections,
   saveCollection,
+  saveEnvironment,
 } from "../src/api";
-import type { ApiRequest, RequestCollection, RequestExecutionResult, RequestHistoryEntry } from "../src/types";
+import type {
+  ApiRequest,
+  OrbitEnvironment,
+  RequestCollection,
+  RequestExecutionResult,
+  RequestHistoryEntry,
+} from "../src/types";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -25,9 +33,11 @@ vi.mock("../src/api", () => ({
   executeRequest: vi.fn(),
   exportCurl: vi.fn(),
   importCurl: vi.fn(),
+  listEnvironments: vi.fn(),
   listRequestHistory: vi.fn(),
   listCollections: vi.fn(),
   saveCollection: vi.fn(),
+  saveEnvironment: vi.fn(),
 }));
 
 const invokeMock = vi.mocked(invoke);
@@ -36,17 +46,21 @@ const configureApiBaseUrlMock = vi.mocked(configureApiBaseUrl);
 const executeRequestMock = vi.mocked(executeRequest);
 const exportCurlMock = vi.mocked(exportCurl);
 const importCurlMock = vi.mocked(importCurl);
+const listEnvironmentsMock = vi.mocked(listEnvironments);
 const listRequestHistoryMock = vi.mocked(listRequestHistory);
 const listCollectionsMock = vi.mocked(listCollections);
 const saveCollectionMock = vi.mocked(saveCollection);
+const saveEnvironmentMock = vi.mocked(saveEnvironment);
 
 describe("App", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     listCollectionsMock.mockResolvedValue([]);
+    listEnvironmentsMock.mockResolvedValue([sampleEnvironment()]);
     listRequestHistoryMock.mockResolvedValue([]);
     saveCollectionMock.mockImplementation(async (collection) => collection);
+    saveEnvironmentMock.mockImplementation(async (environment) => environment);
     clearRequestHistoryMock.mockResolvedValue(undefined);
   });
 
@@ -150,6 +164,7 @@ describe("App", () => {
       expect.objectContaining({ method: "GET", url: "https://httpbin.org/get" }),
       expect.objectContaining({ baseUrl: "https://httpbin.org" }),
       true,
+      "default",
     );
   });
 
@@ -170,9 +185,37 @@ describe("App", () => {
         expect.objectContaining({ method: "GET", url: "https://httpbin.org/get" }),
         expect.objectContaining({ baseUrl: "https://httpbin.org" }),
         false,
+        "default",
       ),
     );
     expect(listRequestHistoryMock).not.toHaveBeenCalled();
+  });
+
+  it("allows environment variables to be edited and saved", async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "environment" }));
+    expect(await screen.findByLabelText("Active environment")).toHaveValue("default");
+    expect(screen.getByText("Environment values are stored locally in plaintext. Avoid saving sensitive tokens or secrets.")).toBeInTheDocument();
+
+    const variableInputs = screen.getAllByPlaceholderText("variable");
+    const valueInputs = screen.getAllByPlaceholderText("value");
+    await user.type(variableInputs[variableInputs.length - 1], "token");
+    await user.type(valueInputs[valueInputs.length - 1], "secret");
+    await user.click(screen.getByRole("button", { name: "Save variables" }));
+
+    await waitFor(() =>
+      expect(saveEnvironmentMock).toHaveBeenCalledWith({
+        id: "default",
+        name: "Default",
+        variables: {
+          baseUrl: "https://httpbin.org",
+          token: "secret",
+        },
+      }),
+    );
   });
 
   it("falls back to raw text when the response body is not JSON", async () => {
@@ -342,6 +385,14 @@ function sampleExecutionResult(): RequestExecutionResult {
     body: '{"ok":true}',
     responseTimeMs: 42,
     responseSizeBytes: 11,
+  };
+}
+
+function sampleEnvironment(): OrbitEnvironment {
+  return {
+    id: "default",
+    name: "Default",
+    variables: { baseUrl: "https://httpbin.org" },
   };
 }
 

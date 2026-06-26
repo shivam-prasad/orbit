@@ -61,6 +61,12 @@ export interface RequestHistoryEntry {
   statusCode: number;
 }
 
+export interface OrbitEnvironment {
+  id: string;
+  name: string;
+  variables: Record<string, string>;
+}
+
 export interface ApiError {
   code: string;
   message: string;

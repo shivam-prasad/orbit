@@ -144,11 +144,13 @@ Phase 1 uses filesystem storage:
   collections/
     collection-id/
       collection.json
+  environments/
+    default.json
   history/
     requests.json
 ```
 
-Collection files are easy to diff, back up, and move into a Git repository. Request history is kept as a local JSON file capped to the latest 50 executions. The request builder sends a `saveToHistory` flag with each execution; when the user disables "Save to history", the backend executes the request without recording it. SQLite can be introduced later for local indexes, richer history, search, and high-volume metadata without replacing collection files as the source of truth.
+Collection and environment files are easy to diff, back up, and move into a Git repository. Environments store variable key/value pairs as simple JSON and include a default environment for MVP use. Request history is kept as a local JSON file capped to the latest 50 executions. The request builder sends a `saveToHistory` flag with each execution; when the user disables "Save to history", the backend executes the request without recording it. SQLite can be introduced later for local indexes, richer history, search, and high-volume metadata without replacing collection files as the source of truth.
 
 ## Variable Resolution
 
@@ -160,7 +162,7 @@ Variables use double braces:
 {{userId}}
 ```
 
-Resolution happens before request execution for URL, headers, query parameters, and body fields. Missing variables fail the request before any network call is made.
+Resolution happens before request execution for URL, headers, query parameters, and body fields. The frontend sends the active environment variables with each request, and the backend can also resolve variables from a persisted `environmentId`. Missing variables fail the request before any network call is made.
 
 ## Plugin-Friendly Seams
 
@@ -180,6 +182,7 @@ Plugins should depend on domain/application contracts, not controller internals.
 - The sidecar backend is a Spring Boot JAR, not a native binary.
 - Sidecar auth protects `/api/**` from casual local access, but it is not a hard sandbox against same-user local process inspection.
 - Request history stores executed request URLs, headers, and bodies as plain local JSON with no secret redaction yet; users can disable "Save to history" per execution.
+- Environment values are stored as plain local JSON with no secret redaction or OS credential-store integration yet.
 - Tauri packaging is verified locally but not yet covered by CI.
 - Secret storage is not yet backed by OS credential stores.
-- Collections and request history are filesystem JSON only; SQLite indexing and richer history are future work.
+- Collections, environments, and request history are filesystem JSON only; SQLite indexing and richer history are future work.

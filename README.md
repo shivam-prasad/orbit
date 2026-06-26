@@ -15,6 +15,7 @@ Orbit is intentionally developer-focused:
 - Build and execute `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` requests.
 - Configure URL, headers, query parameters, JSON body, form data, and URL-encoded body fields.
 - Resolve `{{variable}}` values before request execution.
+- Save local environments for reusable variables such as `{{baseUrl}}`, `{{token}}`, and `{{userId}}`.
 - View status code, response headers, pretty JSON, response time, and response size.
 - Save local collections and folders on the filesystem.
 - Keep a local history of the latest executed requests, with a per-request "Save to history" toggle.
@@ -114,6 +115,8 @@ frontend/src-tauri/target/release/bundle/
 When the backend is launched by Tauri, `/api/**` requires the per-launch `X-Orbit-Sidecar-Token`. `/actuator/health` stays available for readiness checks.
 
 Request history is stored locally alongside Orbit data. The request builder includes a "Save to history" toggle that is enabled by default. Sensitive values in request URLs, headers, and bodies are not redacted yet, so disable history before sending requests with secrets you do not want persisted locally.
+
+Environment variables are also stored locally as JSON under the Orbit storage root. Environment values are plaintext for now, so avoid saving sensitive tokens or secrets until OS credential-store backed secret handling is added.
 
 ## Notes
 

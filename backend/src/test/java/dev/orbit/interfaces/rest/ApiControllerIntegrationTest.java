@@ -2,6 +2,7 @@ package dev.orbit.interfaces.rest;
 
 import dev.orbit.domain.model.ApiRequest;
 import dev.orbit.domain.model.CollectionFolder;
+import dev.orbit.domain.model.Environment;
 import dev.orbit.domain.model.HttpVerb;
 import dev.orbit.domain.model.KeyValue;
 import dev.orbit.domain.model.RequestBody;
@@ -127,6 +128,64 @@ class ApiControllerIntegrationTest {
         assertThat(response.getBody()).containsEntry("method", "GET");
         assertThat(response.getBody().get("resolvedUrl")).asString().contains("/actuator/health?probe=true");
         assertThat(response.getBody().get("body")).asString().contains("\"status\":\"UP\"");
+    }
+
+    @Test
+    void environmentsCanBeListedSavedAndUsedForRequestExecution() {
+        ResponseEntity<List<Map<String, Object>>> initialList = restTemplate.exchange(
+                "/api/environments",
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(initialList.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(initialList.getBody()).extracting(item -> item.get("id"))
+                .contains("default");
+
+        Environment environment = new Environment("local", "Local", Map.of(
+                "baseUrl", "http://127.0.0.1:" + port,
+                "probe", "environment"
+        ));
+
+        ResponseEntity<Map<String, Object>> saved = restTemplate.exchange(
+                "/api/environments",
+                HttpMethod.POST,
+                jsonEntity(environment),
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(saved.getBody()).containsEntry("id", "local");
+        assertThat(saved.getBody()).containsEntry("name", "Local");
+
+        ApiRequest request = new ApiRequest(
+                "req_environment",
+                "Environment Probe",
+                HttpVerb.GET,
+                "{{baseUrl}}/actuator/health",
+                List.of(),
+                List.of(KeyValue.enabled("source", "{{probe}}")),
+                RequestBody.none(),
+                "",
+                null,
+                null
+        );
+
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                "/api/requests/execute",
+                HttpMethod.POST,
+                jsonEntity(Map.of("request", request, "environmentId", "local")),
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsEntry("statusCode", 200);
+        assertThat(response.getBody().get("resolvedUrl")).asString()
+                .contains("/actuator/health?source=environment");
     }
 
     @Test
