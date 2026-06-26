@@ -20,6 +20,7 @@
 - Per-launch sidecar API token for `/api/**` requests.
 - Polished response viewer with Body, Headers, and Raw sections.
 - Local request history capped to the latest 50 executed requests.
+- Request history plaintext warning and per-execution "Save to history" toggle.
 
 ## Next Recommended Milestones
 

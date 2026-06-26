@@ -191,6 +191,49 @@ class ApiControllerIntegrationTest {
     }
 
     @Test
+    void executedRequestsCanSkipHistory() {
+        restTemplate.delete("/api/history");
+
+        ApiRequest request = new ApiRequest(
+                "req_no_history",
+                "No History Probe",
+                HttpVerb.GET,
+                "http://127.0.0.1:" + port + "/actuator/health",
+                List.of(),
+                List.of(),
+                RequestBody.none(),
+                "",
+                null,
+                null
+        );
+
+        ResponseEntity<Map<String, Object>> executed = restTemplate.exchange(
+                "/api/requests/execute",
+                HttpMethod.POST,
+                jsonEntity(Map.of(
+                        "request", request,
+                        "environment", Map.of(),
+                        "saveToHistory", false
+                )),
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(executed.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<List<Map<String, Object>>> history = restTemplate.exchange(
+                "/api/history",
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(history.getBody()).isEmpty();
+    }
+
+    @Test
     void curlCanBeImported() {
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/curl/import",

@@ -208,6 +208,13 @@ button {
   padding: 10px 2px;
 }
 
+.history-note {
+  margin: 0;
+  color: #8a5a17;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .history-status {
   justify-self: end;
   min-width: 34px;
@@ -379,6 +386,23 @@ button {
   grid-template-columns: 110px minmax(180px, 1fr) 108px;
   gap: 8px;
   padding: 0 18px 14px;
+}
+
+.history-toggle {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  gap: 8px;
+  margin: -4px 18px 12px;
+  color: #55524b;
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.history-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #167a6f;
 }
 
 .request-line select,

@@ -23,9 +23,17 @@ public class RequestExecutionController {
 
     @PostMapping("/execute")
     public RequestExecutionResult execute(@RequestBody ExecuteRequestHttpRequest request) {
-        return executeRequestUseCase.execute(new ExecuteRequestCommand(request.request(), request.environment()));
+        return executeRequestUseCase.execute(new ExecuteRequestCommand(
+                request.request(),
+                request.environment(),
+                request.shouldSaveToHistory()
+        ));
     }
 
-    public record ExecuteRequestHttpRequest(ApiRequest request, Map<String, String> environment) {
+    public record ExecuteRequestHttpRequest(ApiRequest request, Map<String, String> environment, Boolean saveToHistory) {
+
+        boolean shouldSaveToHistory() {
+            return saveToHistory == null || saveToHistory;
+        }
     }
 }

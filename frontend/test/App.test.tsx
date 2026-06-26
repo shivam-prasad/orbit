@@ -61,6 +61,8 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "body" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "environment" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "curl" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Save to history")).toBeChecked();
+    expect(screen.getByText("History is stored locally in plaintext. Avoid saving sensitive tokens or secrets.")).toBeInTheDocument();
     expect(await screen.findByText("Scratch")).toBeInTheDocument();
   });
 
@@ -147,7 +149,30 @@ describe("App", () => {
     expect(executeRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({ method: "GET", url: "https://httpbin.org/get" }),
       expect.objectContaining({ baseUrl: "https://httpbin.org" }),
+      true,
     );
+  });
+
+  it("does not refresh history after send when save to history is disabled", async () => {
+    const user = userEvent.setup();
+    executeRequestMock.mockResolvedValue(sampleExecutionResult());
+
+    render(<App />);
+
+    expect(await screen.findByText("Scratch")).toBeInTheDocument();
+    listRequestHistoryMock.mockClear();
+
+    await user.click(screen.getByLabelText("Save to history"));
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() =>
+      expect(executeRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ method: "GET", url: "https://httpbin.org/get" }),
+        expect.objectContaining({ baseUrl: "https://httpbin.org" }),
+        false,
+      ),
+    );
+    expect(listRequestHistoryMock).not.toHaveBeenCalled();
   });
 
   it("falls back to raw text when the response body is not JSON", async () => {

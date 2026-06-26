@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearRequestHistory, configureApiBaseUrl, listCollections, listRequestHistory, SIDECAR_AUTH_HEADER } from "../src/api";
+import {
+  clearRequestHistory,
+  configureApiBaseUrl,
+  executeRequest,
+  listCollections,
+  listRequestHistory,
+  SIDECAR_AUTH_HEADER,
+} from "../src/api";
 
 describe("API client runtime configuration", () => {
   beforeEach(() => {
@@ -59,6 +66,41 @@ describe("API client runtime configuration", () => {
       "http://localhost:8080/api/history",
       expect.objectContaining({
         method: "DELETE",
+      }),
+    );
+  });
+
+  it("sends saveToHistory false when request history is disabled", async () => {
+    const fetchMock = mockFetch({
+      resolvedUrl: "https://api.example.com",
+      method: "GET",
+      statusCode: 200,
+      headers: {},
+      body: "{}",
+      responseTimeMs: 1,
+      responseSizeBytes: 2,
+    });
+
+    await executeRequest(
+      {
+        id: "req_one",
+        name: "One",
+        method: "GET",
+        url: "https://api.example.com",
+        headers: [],
+        queryParameters: [],
+        body: { type: "NONE", raw: "", formData: [] },
+        folderId: "",
+      },
+      {},
+      false,
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/api/requests/execute",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"saveToHistory":false'),
       }),
     );
   });

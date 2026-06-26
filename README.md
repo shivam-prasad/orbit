@@ -17,7 +17,7 @@ Orbit is intentionally developer-focused:
 - Resolve `{{variable}}` values before request execution.
 - View status code, response headers, pretty JSON, response time, and response size.
 - Save local collections and folders on the filesystem.
-- Keep a local history of the latest executed requests.
+- Keep a local history of the latest executed requests, with a per-request "Save to history" toggle.
 - Import cURL commands into editable requests.
 - Export the current request as cURL.
 - Run as a native Tauri shell that starts the Spring Boot backend as a local sidecar.
@@ -113,7 +113,7 @@ frontend/src-tauri/target/release/bundle/
 
 When the backend is launched by Tauri, `/api/**` requires the per-launch `X-Orbit-Sidecar-Token`. `/actuator/health` stays available for readiness checks.
 
-Request history is stored locally alongside Orbit data. Sensitive values in request URLs, headers, and bodies are not redacted yet, so avoid executing requests with secrets you do not want persisted in local history.
+Request history is stored locally alongside Orbit data. The request builder includes a "Save to history" toggle that is enabled by default. Sensitive values in request URLs, headers, and bodies are not redacted yet, so disable history before sending requests with secrets you do not want persisted locally.
 
 ## Notes
 

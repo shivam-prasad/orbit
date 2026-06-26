@@ -104,6 +104,7 @@ export default function App() {
   const [history, setHistory] = useState<RequestHistoryEntry[]>([]);
   const [response, setResponse] = useState<RequestExecutionResult | null>(null);
   const [activeResponseTab, setActiveResponseTab] = useState<ResponseTab>("body");
+  const [saveToHistory, setSaveToHistory] = useState(true);
   const [curlCommand, setCurlCommand] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -192,10 +193,14 @@ export default function App() {
     setError("");
     setNotice("");
     try {
-      const result = await executeRequest(request, environment);
+      const result = await executeRequest(request, environment, saveToHistory);
       setResponse(result);
       setActiveResponseTab("body");
-      refreshHistory();
+      if (saveToHistory) {
+        refreshHistory();
+      } else {
+        setNotice("Sent");
+      }
     } catch (exception) {
       setResponse(null);
       setError(exception instanceof Error ? exception.message : "Request failed.");
@@ -417,6 +422,7 @@ export default function App() {
               <Trash2 size={14} />
             </button>
           </div>
+          <p className="history-note">History is stored locally in plaintext. Avoid saving sensitive tokens or secrets.</p>
           <div className="history-list">
             {history.length === 0 ? (
               <div className="history-empty">No history yet</div>
@@ -503,6 +509,15 @@ export default function App() {
             {isSending ? "Sending" : "Send"}
           </button>
         </div>
+
+        <label className="history-toggle">
+          <input
+            type="checkbox"
+            checked={saveToHistory}
+            onChange={(event) => setSaveToHistory(event.target.checked)}
+          />
+          <span>Save to history</span>
+        </label>
 
         <nav className="tabs" aria-label="Request configuration">
           {(["params", "headers", "body", "environment", "curl"] as RequestTab[]).map((tab) => (

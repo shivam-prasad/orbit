@@ -42,10 +42,10 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function executeRequest(request: ApiRequest, environment: Record<string, string>) {
+export function executeRequest(request: ApiRequest, environment: Record<string, string>, saveToHistory = true) {
   return apiRequest<RequestExecutionResult>("/api/requests/execute", {
     method: "POST",
-    body: JSON.stringify({ request, environment }),
+    body: JSON.stringify({ request, environment, saveToHistory }),
   });
 }
 

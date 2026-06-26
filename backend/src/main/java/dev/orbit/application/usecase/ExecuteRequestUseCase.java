@@ -56,7 +56,9 @@ public class ExecuteRequestUseCase {
                     elapsedMs,
                     response.sizeBytes()
             );
-            recordHistory(command, result);
+            if (command.saveToHistory()) {
+                recordHistory(command, result);
+            }
             return result;
         } catch (IOException exception) {
             throw new RequestExecutionException("Request failed: " + exception.getMessage(), exception);
