@@ -1,45 +1,106 @@
 # Orbit
 
-Orbit is a lightweight, local-first API client for developers who want a fast alternative to Postman-style tools without mandatory cloud accounts.
+Orbit is a lightweight, local-first API client for developers who want a fast alternative to Postman-style tools without a mandatory cloud account. The current app is a React workbench running inside a Tauri desktop shell, backed by a local Spring Boot API engine.
 
-The repository is organized as a desktop app with a Spring Boot core/backend and a Tauri + React frontend. The first implementation focuses on the Phase 1 MVP: request building, variable resolution, execution, response viewing, cURL import/export, and filesystem-backed collections.
+Orbit is intentionally developer-focused:
 
-## Current Stack
+- Fast local workflows
+- Git-friendly collection files
+- No cloud sync requirement
+- Cross-platform desktop direction for macOS, Windows, and Linux
+- Spring Boot backend that can still run independently for development and tests
 
-- Java 17
-- Spring Boot 3.5.15
-- Maven project layout for the backend
-- Tauri 2 + React + TypeScript frontend scaffold
-- Filesystem JSON storage for Git-friendly collections
+## Current MVP Capabilities
 
-## Repository Layout
+- Build and execute `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` requests.
+- Configure URL, headers, query parameters, JSON body, form data, and URL-encoded body fields.
+- Resolve `{{variable}}` values before request execution.
+- View status code, response headers, pretty JSON, response time, and response size.
+- Save local collections and folders on the filesystem.
+- Import cURL commands into editable requests.
+- Export the current request as cURL.
+- Run as a native Tauri shell that starts the Spring Boot backend as a local sidecar.
+- Protect sidecar API calls with a per-launch `X-Orbit-Sidecar-Token` when running inside Tauri.
 
-```text
-backend/         Spring Boot API, request engine, storage adapters
-frontend/        React desktop UI and Tauri shell
-docs/            Architecture, project structure, and roadmap
+## Prerequisites
+
+- Java 17 or newer
+- Node.js with npm
+- pnpm
+- Rust and Cargo for Tauri builds
+
+The sidecar MVP currently requires local Java 17+ at runtime. Orbit does not bundle a JRE yet.
+
+## Local Setup
+
+```bash
+pnpm install
 ```
 
-## Backend Development
+For browser-based development, run the backend and frontend separately:
 
 ```bash
 cd backend
 ./mvnw spring-boot:run
 ```
 
-The backend defaults to `http://localhost:8080` and stores local data under `~/.orbit`.
-
-## Frontend Development
-
 ```bash
 cd frontend
-pnpm install
 pnpm dev
 ```
 
-The frontend expects the backend at `http://localhost:8080` by default. Override with `VITE_ORBIT_API_BASE_URL` when needed.
+The browser/dev frontend falls back to `http://localhost:8080`. You can override it with `VITE_ORBIT_API_BASE_URL`.
 
-## Phase 1 API Surface
+## Verification Commands
+
+Backend tests:
+
+```bash
+cd backend
+./mvnw test
+```
+
+Frontend unit tests:
+
+```bash
+cd frontend
+pnpm test
+```
+
+Frontend build:
+
+```bash
+cd frontend
+pnpm build
+```
+
+Frontend E2E smoke tests:
+
+```bash
+cd frontend
+pnpm test:e2e
+```
+
+Tauri native build:
+
+```bash
+cd frontend
+pnpm tauri build
+```
+
+On macOS, the generated app bundle is:
+
+```text
+frontend/src-tauri/target/release/bundle/macos/Orbit.app
+```
+
+Platform-specific installers and bundles are generated under:
+
+```text
+frontend/src-tauri/target/release/bundle/
+```
+
+## Backend API Surface
 
 - `POST /api/requests/execute`
 - `POST /api/curl/import`
@@ -48,6 +109,8 @@ The frontend expects the backend at `http://localhost:8080` by default. Override
 - `GET /api/collections/{id}`
 - `POST /api/collections`
 - `DELETE /api/collections/{id}`
+
+When the backend is launched by Tauri, `/api/**` requires the per-launch `X-Orbit-Sidecar-Token`. `/actuator/health` stays available for readiness checks.
 
 ## Notes
 

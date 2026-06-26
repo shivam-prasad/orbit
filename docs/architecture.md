@@ -7,9 +7,20 @@ Orbit is local-first, fast, Git-friendly, and intentionally small. The app shoul
 ## System Shape
 
 ```text
-React UI (Tauri WebView)
+Tauri desktop shell
         |
-        | HTTP on localhost during MVP
+        +-- React workbench UI
+        |
+        +-- Rust BackendManager
+              |
+              +-- starts local Java 17+
+              +-- launches Spring Boot executable JAR
+              +-- waits for /actuator/health
+              +-- exposes backend base URL and auth token to React
+
+React UI
+        |
+        | HTTP on 127.0.0.1 with X-Orbit-Sidecar-Token in Tauri
         v
 Spring Boot API / Core Engine
         |
@@ -19,9 +30,70 @@ Spring Boot API / Core Engine
               +-- JDK HttpClient transport
               +-- Filesystem JSON collection storage
               +-- cURL parser/exporter
+              +-- Runtime port publication
+              +-- Sidecar authentication filter
 ```
 
-For Phase 1 the Tauri shell and Spring Boot process are separate during development. Packaging can later move the backend into a managed sidecar process launched by Tauri.
+The backend can still run separately with `cd backend && ./mvnw spring-boot:run` for browser development, tests, and debugging. In the native desktop build, Tauri owns the backend process lifecycle.
+
+## Runtime Sidecar Startup Flow
+
+1. Tauri starts and creates `BackendManager`.
+2. `BackendManager` resolves the bundled backend resource `backend/orbit-backend.jar`.
+3. It creates a temporary runtime port file and a per-launch random sidecar token.
+4. It verifies that Java 17+ is available from `JAVA_HOME`, macOS `/usr/libexec/java_home -v 17+`, or `PATH`.
+5. It starts the backend with:
+
+```text
+java -jar orbit-backend.jar
+  --server.address=127.0.0.1
+  --server.port=0
+  --spring.main.banner-mode=off
+  --orbit.runtime-port-file=<temp-port-file>
+```
+
+6. It passes the auth token through the `ORBIT_SIDECAR_AUTH_TOKEN` environment variable.
+7. Spring Boot binds to a random free local port because `server.port=0`.
+8. `RuntimePortPublisher` writes the selected port to the runtime port file.
+9. Tauri polls the port file and checks `GET /actuator/health`.
+10. When health returns `200`, Tauri reports `running`, the backend base URL, and the auth token to React.
+11. React configures the API client with the sidecar base URL and token.
+12. On app exit, Tauri kills the sidecar process and removes the temporary port file.
+
+## Random Local Port Flow
+
+The native sidecar does not use a fixed port. Tauri starts Spring Boot with `--server.port=0`, allowing the OS to choose an available port on `127.0.0.1`. The backend publishes the actual port into a temporary file supplied by `--orbit.runtime-port-file`.
+
+This avoids conflicts with an existing development backend on `localhost:8080` or another Orbit instance.
+
+## Readiness
+
+Tauri treats the backend as ready only after `GET /actuator/health` returns `200`. The readiness check is intentionally unauthenticated so the sidecar manager can verify startup before the frontend begins normal API calls.
+
+The current startup timeout is 35 seconds, with health polling every 250 milliseconds.
+
+## Sidecar Request Authentication
+
+When launched as a sidecar, Orbit protects local API routes with a per-launch token:
+
+- Tauri generates a 32-byte random token and hex-encodes it.
+- Tauri passes the token to Spring Boot through `ORBIT_SIDECAR_AUTH_TOKEN`.
+- Spring Boot enables sidecar auth only when `orbit.sidecar-auth-token` is configured.
+- `/api/**` requires `X-Orbit-Sidecar-Token`.
+- `/actuator/health` remains unprotected for readiness.
+- Browser/dev mode works without a token because the property is unset by default.
+
+This prevents unrelated local processes from casually calling the Orbit backend API during a native session. It is not a substitute for OS-level process isolation; same-user local processes may still have ways to inspect runtime state.
+
+## Sidecar Logs
+
+The sidecar writes backend stdout, stderr, and startup diagnostics to:
+
+```text
+<Tauri app log directory>/orbit-backend.log
+```
+
+The exact path is exposed to the frontend through the Tauri `backend_status` command and included in startup error messages. On macOS this is typically under the user's Library logs area for the app, but callers should use the reported path instead of assuming a platform-specific location.
 
 ## Backend Layers
 
@@ -56,6 +128,8 @@ Infrastructure implements external details:
 - `JdkHttpTransport` uses Java's built-in `HttpClient`.
 - `FileSystemCollectionRepository` stores one pretty-printed JSON file per collection.
 - `CurlCommandParser` and `CurlCommandExporter` implement MVP cURL compatibility.
+- `RuntimePortPublisher` publishes the selected sidecar port.
+- `SidecarAuthenticationFilter` enforces token auth for sidecar API calls.
 
 ### Interfaces
 
@@ -97,14 +171,12 @@ The first plugin seams are plain Java ports:
 
 Plugins should depend on domain/application contracts, not controller internals.
 
-## Desktop Packaging Direction
+## Current Limitations
 
-Tauri is responsible for native windows, menus, app lifecycle, and eventually launching the Spring Boot sidecar. React owns the workbench UI. The Spring Boot backend remains usable independently for tests and future CLI automation.
-
-## Security And Locality
-
-- No mandatory account.
-- No cloud sync in V1.
-- No secrets sent anywhere except the target request URL selected by the user.
-- CORS is limited to local development origins.
-- Future secret storage should use OS-native credential stores through Tauri plugins.
+- Native sidecar runtime requires Java 17+ installed locally.
+- Orbit does not bundle a JRE yet.
+- The sidecar backend is a Spring Boot JAR, not a native binary.
+- Sidecar auth protects `/api/**` from casual local access, but it is not a hard sandbox against same-user local process inspection.
+- Tauri packaging is verified locally but not yet covered by CI.
+- Secret storage is not yet backed by OS credential stores.
+- Collections are filesystem JSON only; SQLite indexing and request history are future work.
