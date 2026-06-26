@@ -32,11 +32,13 @@ describe("backend runtime resolution", () => {
     invokeMock.mockResolvedValue({
       state: "running",
       baseUrl: "http://127.0.0.1:49152",
+      authToken: "sidecar-token",
     });
 
     await expect(resolveBackendRuntime()).resolves.toEqual({
       state: "running",
       baseUrl: "http://127.0.0.1:49152",
+      authToken: "sidecar-token",
     });
 
     expect(isTauriRuntime()).toBe(true);

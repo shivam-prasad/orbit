@@ -12,6 +12,7 @@ public class OrbitProperties {
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration requestTimeout = Duration.ofSeconds(60);
     private Path runtimePortFile;
+    private String sidecarAuthToken;
 
     public Path getStorageRoot() {
         return storageRoot;
@@ -43,5 +44,17 @@ public class OrbitProperties {
 
     public void setRuntimePortFile(Path runtimePortFile) {
         this.runtimePortFile = runtimePortFile;
+    }
+
+    public String getSidecarAuthToken() {
+        return sidecarAuthToken;
+    }
+
+    public void setSidecarAuthToken(String sidecarAuthToken) {
+        this.sidecarAuthToken = sidecarAuthToken;
+    }
+
+    public boolean isSidecarAuthenticationEnabled() {
+        return sidecarAuthToken != null && !sidecarAuthToken.isBlank();
     }
 }

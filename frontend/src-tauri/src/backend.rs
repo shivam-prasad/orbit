@@ -13,6 +13,8 @@ use std::{
 
 const BACKEND_JAR_RESOURCE: &str = "backend/orbit-backend.jar";
 const BACKEND_LOG_FILE: &str = "orbit-backend.log";
+const SIDECAR_AUTH_ENV: &str = "ORBIT_SIDECAR_AUTH_TOKEN";
+const SIDECAR_AUTH_TOKEN_BYTES: usize = 32;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(35);
 const HEALTH_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -23,6 +25,7 @@ pub struct BackendStatus {
     pub base_url: Option<String>,
     pub message: Option<String>,
     pub log_path: Option<String>,
+    pub auth_token: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -42,6 +45,7 @@ enum BackendRuntimeState {
 pub struct BackendManager {
     state: Mutex<BackendRuntimeState>,
     child: Mutex<Option<Child>>,
+    auth_token: String,
     jar_path: PathBuf,
     log_path: PathBuf,
     port_file: PathBuf,
@@ -58,6 +62,8 @@ impl BackendManager {
         Self {
             state: Mutex::new(BackendRuntimeState::Starting),
             child: Mutex::new(None),
+            auth_token: generate_sidecar_auth_token()
+                .expect("secure random token generation failed"),
             jar_path: resource_dir.join(BACKEND_JAR_RESOURCE),
             log_path: log_dir.join(BACKEND_LOG_FILE),
             port_file,
@@ -100,18 +106,21 @@ impl BackendManager {
                     self.log_path.display()
                 )),
                 log_path: Some(self.log_path.display().to_string()),
+                auth_token: None,
             },
             BackendRuntimeState::Running { base_url } => BackendStatus {
                 state: BackendStateName::Running,
                 base_url: Some(base_url.clone()),
                 message: None,
                 log_path: Some(self.log_path.display().to_string()),
+                auth_token: Some(self.auth_token.clone()),
             },
             BackendRuntimeState::Failed { message } => BackendStatus {
                 state: BackendStateName::Failed,
                 base_url: None,
                 message: Some(message.clone()),
                 log_path: Some(self.log_path.display().to_string()),
+                auth_token: None,
             },
         }
     }
@@ -136,6 +145,7 @@ impl BackendManager {
         self.append_log_line("Preparing Orbit backend sidecar.");
         self.append_log_line(&format!("Backend JAR: {}", self.jar_path.display()));
         self.append_log_line(&format!("Runtime port file: {}", self.port_file.display()));
+        self.append_log_line("Sidecar API authentication is enabled for /api routes.");
 
         if !self.jar_path.exists() {
             let message = format!(
@@ -170,6 +180,7 @@ impl BackendManager {
                 "--orbit.runtime-port-file={}",
                 self.port_file.display()
             ))
+            .env(SIDECAR_AUTH_ENV, &self.auth_token)
             .stdin(Stdio::null())
             .stdout(stdout)
             .stderr(stderr)
@@ -335,6 +346,24 @@ fn timestamp_millis() -> u128 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis()
+}
+
+fn generate_sidecar_auth_token() -> Result<String, String> {
+    let mut bytes = [0_u8; SIDECAR_AUTH_TOKEN_BYTES];
+    getrandom::fill(&mut bytes).map_err(|error| {
+        format!("Unable to generate Orbit sidecar authentication token: {error}")
+    })?;
+    Ok(hex_encode(&bytes))
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
 }
 
 fn read_port_file(path: &Path) -> Result<u16, String> {
@@ -513,7 +542,7 @@ fn java_resolution_error(diagnostics: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{java_major_version, java_resolution_error};
+    use super::{generate_sidecar_auth_token, java_major_version, java_resolution_error};
 
     #[test]
     fn parses_modern_java_major_versions() {
@@ -551,5 +580,13 @@ mod tests {
 
         assert!(message.contains("Checked candidates"));
         assert!(message.contains("Java 11"));
+    }
+
+    #[test]
+    fn generates_hex_sidecar_auth_token() {
+        let token = generate_sidecar_auth_token().expect("token should be generated");
+
+        assert_eq!(token.len(), 64);
+        assert!(token.chars().all(|character| character.is_ascii_hexdigit()));
     }
 }

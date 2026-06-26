@@ -2,18 +2,25 @@ import type { ApiRequest, RequestCollection, RequestExecutionResult } from "./ty
 import { defaultBackendBaseUrl } from "./runtime";
 
 let apiBaseUrl = defaultBackendBaseUrl();
+let sidecarAuthToken = "";
 
-export function configureApiBaseUrl(baseUrl: string) {
+export const SIDECAR_AUTH_HEADER = "X-Orbit-Sidecar-Token";
+
+export function configureApiBaseUrl(baseUrl: string, authToken = "") {
   apiBaseUrl = baseUrl.replace(/\/$/, "");
+  sidecarAuthToken = authToken;
 }
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(sidecarAuthToken ? { [SIDECAR_AUTH_HEADER]: sidecarAuthToken } : {}),
+    ...(init?.headers ?? {}),
+  };
+
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
 
   if (!response.ok) {

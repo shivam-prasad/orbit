@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import {
+  configureApiBaseUrl,
   executeRequest,
   exportCurl,
   importCurl,
@@ -26,6 +27,7 @@ vi.mock("../src/api", () => ({
 }));
 
 const invokeMock = vi.mocked(invoke);
+const configureApiBaseUrlMock = vi.mocked(configureApiBaseUrl);
 const executeRequestMock = vi.mocked(executeRequest);
 const exportCurlMock = vi.mocked(exportCurl);
 const importCurlMock = vi.mocked(importCurl);
@@ -160,6 +162,25 @@ describe("App", () => {
     expect(await screen.findByText(/Java was not found/)).toBeInTheDocument();
     expect(screen.getByText(/orbit-backend\.log/)).toBeInTheDocument();
     expect(listCollectionsMock).not.toHaveBeenCalled();
+  });
+
+  it("configures the API client with the sidecar token from Tauri", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      configurable: true,
+      value: {},
+    });
+    invokeMock.mockResolvedValue({
+      state: "running",
+      baseUrl: "http://127.0.0.1:49152",
+      authToken: "sidecar-token",
+    });
+
+    render(<App />);
+
+    await waitFor(() =>
+      expect(configureApiBaseUrlMock).toHaveBeenCalledWith("http://127.0.0.1:49152", "sidecar-token"),
+    );
+    expect(listCollectionsMock).toHaveBeenCalled();
   });
 
   it("cURL import populates request fields", async () => {

@@ -7,6 +7,7 @@ export interface BackendRuntimeStatus {
   baseUrl?: string;
   message?: string;
   logPath?: string;
+  authToken?: string;
 }
 
 export function defaultBackendBaseUrl() {

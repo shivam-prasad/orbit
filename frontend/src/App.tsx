@@ -149,7 +149,7 @@ export default function App() {
           throw new Error(formatBackendFailure(status.message, status.logPath));
         }
 
-        configureApiBaseUrl(status.baseUrl ?? defaultBackendBaseUrl());
+        configureApiBaseUrl(status.baseUrl ?? defaultBackendBaseUrl(), status.authToken);
         return listCollections();
       })
       .then((items) => {
