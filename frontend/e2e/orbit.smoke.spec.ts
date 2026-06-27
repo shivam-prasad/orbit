@@ -10,8 +10,9 @@ test("loads the app, edits a GET request, and displays the real backend response
   await page.getByLabel("Request name").fill("Health Smoke");
   await page.getByLabel("HTTP method").selectOption("GET");
   await page.getByLabel("Request URL").fill("http://localhost:8080/actuator/health");
-  await page.getByPlaceholder("name").fill("source");
-  await page.getByPlaceholder("value").fill("e2e");
+  const requestEditor = page.locator(".editor-surface");
+  await requestEditor.getByPlaceholder("name").fill("source");
+  await requestEditor.getByPlaceholder("value").fill("e2e");
 
   await page.getByRole("button", { name: "Send" }).click();
 

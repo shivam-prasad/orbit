@@ -23,6 +23,8 @@ export interface ApiRequest {
   queryParameters: KeyValue[];
   body: RequestBody;
   folderId: string;
+  environmentId?: string;
+  saveToHistory?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

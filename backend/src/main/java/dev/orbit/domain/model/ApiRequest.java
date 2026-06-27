@@ -13,7 +13,9 @@ public record ApiRequest(
         RequestBody body,
         String folderId,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String environmentId,
+        Boolean saveToHistory
 ) {
 
     public ApiRequest {
@@ -25,6 +27,36 @@ public record ApiRequest(
         queryParameters = queryParameters == null ? List.of() : List.copyOf(queryParameters);
         body = body == null ? RequestBody.none() : body;
         folderId = normalize(folderId);
+        environmentId = normalize(environmentId);
+        saveToHistory = saveToHistory == null ? Boolean.TRUE : saveToHistory;
+    }
+
+    public ApiRequest(
+            String id,
+            String name,
+            HttpVerb method,
+            String url,
+            List<KeyValue> headers,
+            List<KeyValue> queryParameters,
+            RequestBody body,
+            String folderId,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this(
+                id,
+                name,
+                method,
+                url,
+                headers,
+                queryParameters,
+                body,
+                folderId,
+                createdAt,
+                updatedAt,
+                "",
+                true
+        );
     }
 
     public ApiRequest withIdentity(String requestId, Instant now) {
@@ -39,7 +71,9 @@ public record ApiRequest(
                 body,
                 folderId,
                 created,
-                now
+                now,
+                environmentId,
+                saveToHistory
         );
     }
 

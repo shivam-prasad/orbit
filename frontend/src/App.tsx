@@ -5,6 +5,7 @@ import {
   Clock3,
   Database,
   Download,
+  Folder,
   FileJson,
   FolderPlus,
   History,
@@ -66,16 +67,18 @@ function createRequest(): ApiRequest {
     queryParameters: [emptyRow()],
     body: { type: "NONE", raw: "", formData: [emptyRow()] },
     folderId: "",
+    environmentId: "",
+    saveToHistory: true,
     createdAt: now,
     updatedAt: now,
   };
 }
 
-function createCollection(): RequestCollection {
+function createCollection(name = "My Collection"): RequestCollection {
   const now = new Date().toISOString();
   return {
     id: makeId("col"),
-    name: "My Collection",
+    name,
     folders: [],
     requests: [],
     createdAt: now,
@@ -83,11 +86,11 @@ function createCollection(): RequestCollection {
   };
 }
 
-function createFolder(): CollectionFolder {
+function createFolder(name = "New Folder"): CollectionFolder {
   const now = new Date().toISOString();
   return {
     id: makeId("fld"),
-    name: "New Folder",
+    name,
     parentFolderId: "",
     createdAt: now,
     updatedAt: now,
@@ -122,6 +125,8 @@ export default function App() {
   const [activeEnvironmentId, setActiveEnvironmentId] = useState("default");
   const [request, setRequest] = useState<ApiRequest>(() => createRequest());
   const [activeTab, setActiveTab] = useState<RequestTab>("params");
+  const [newCollectionName, setNewCollectionName] = useState("");
+  const [newFolderName, setNewFolderName] = useState("");
   const [environmentRows, setEnvironmentRows] = useState<KeyValue[]>(() =>
     rowsFromVariables(fallbackEnvironment().variables),
   );
@@ -218,8 +223,13 @@ export default function App() {
     setIsSending(true);
     setError("");
     setNotice("");
+    const requestForExecution = {
+      ...request,
+      environmentId: activeEnvironmentId,
+      saveToHistory,
+    };
     try {
-      const result = await executeRequest(request, environment, saveToHistory, activeEnvironmentId);
+      const result = await executeRequest(requestForExecution, environment, saveToHistory, activeEnvironmentId);
       setResponse(result);
       setActiveResponseTab("body");
       if (saveToHistory) {
@@ -241,7 +251,12 @@ export default function App() {
     const collection = activeCollection ?? createCollection();
     const existingIndex = collection.requests.findIndex((item) => item.id === request.id);
     const nextRequests = [...collection.requests];
-    const nextRequest = { ...request, updatedAt: new Date().toISOString() };
+    const nextRequest = {
+      ...request,
+      environmentId: activeEnvironmentId,
+      saveToHistory,
+      updatedAt: new Date().toISOString(),
+    };
 
     if (existingIndex >= 0) {
       nextRequests[existingIndex] = nextRequest;
@@ -263,10 +278,12 @@ export default function App() {
   async function createBlankCollection() {
     setError("");
     setNotice("");
+    const name = newCollectionName.trim() || "Untitled Collection";
     try {
-      const saved = await saveCollection(createCollection());
+      const saved = await saveCollection(createCollection(name));
       setCollections((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
       setActiveCollectionId(saved.id);
+      setNewCollectionName("");
       setNotice("Collection created");
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "Unable to create collection.");
@@ -276,13 +293,17 @@ export default function App() {
   async function createFolderInCollection() {
     setError("");
     setNotice("");
-    const collection = activeCollection ?? createCollection();
-    const folder = createFolder();
+    if (!activeCollection) {
+      setError("Select a collection before creating a folder.");
+      return;
+    }
+    const folder = createFolder(newFolderName.trim() || "Untitled Folder");
 
     try {
-      const saved = await saveCollection({ ...collection, folders: [...collection.folders, folder] });
+      const saved = await saveCollection({ ...activeCollection, folders: [...activeCollection.folders, folder] });
       setCollections((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
       setActiveCollectionId(saved.id);
+      setNewFolderName("");
       setNotice("Folder created");
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "Unable to create folder.");
@@ -351,10 +372,25 @@ export default function App() {
   }
 
   function restoreHistoryEntry(entry: RequestHistoryEntry) {
-    setRequest(entry.request);
+    restoreRequest(entry.request, undefined, "Restored from history");
+  }
+
+  function restoreSavedRequest(savedRequest: ApiRequest, collectionId: string) {
+    restoreRequest(savedRequest, collectionId, "Restored saved request");
+  }
+
+  function restoreRequest(savedRequest: ApiRequest, collectionId: string | undefined, message: string) {
+    if (collectionId !== undefined) {
+      setActiveCollectionId(collectionId);
+    }
+    setRequest(savedRequest);
+    if (savedRequest.environmentId) {
+      activateEnvironment(savedRequest.environmentId);
+    }
+    setSaveToHistory(savedRequest.saveToHistory ?? true);
     setResponse(null);
     setActiveTab("params");
-    setNotice("Restored from history");
+    setNotice(message);
     setError("");
   }
 
@@ -388,16 +424,57 @@ export default function App() {
         </div>
 
         <div className="sidebar-actions">
-          <button type="button" className="icon-button" title="New request" onClick={() => setRequest(createRequest())}>
+          <button
+            type="button"
+            className="icon-button"
+            title="New request"
+            onClick={() => {
+              setRequest(createRequest());
+              setSaveToHistory(true);
+              setResponse(null);
+            }}
+          >
             <Plus size={17} />
           </button>
-          <button type="button" className="icon-button" title="New folder" onClick={createFolderInCollection}>
-            <FolderPlus size={17} />
-          </button>
-          <button type="button" className="icon-button" title="New collection" onClick={createBlankCollection}>
-            <Database size={17} />
-          </button>
         </div>
+
+        <div className="collection-create">
+          <div className="quick-create-row">
+            <input
+              value={newCollectionName}
+              onChange={(event) => setNewCollectionName(event.target.value)}
+              placeholder="Collection name"
+              aria-label="New collection name"
+            />
+            <button type="button" className="icon-button" title="Create collection" onClick={createBlankCollection}>
+              <Database size={17} />
+            </button>
+          </div>
+          <div className="quick-create-row">
+            <input
+              value={newFolderName}
+              onChange={(event) => setNewFolderName(event.target.value)}
+              placeholder="Folder name"
+              aria-label="New folder name"
+              disabled={!activeCollection}
+            />
+            <button
+              type="button"
+              className="icon-button"
+              title="Create folder"
+              onClick={createFolderInCollection}
+              disabled={!activeCollection}
+            >
+              <FolderPlus size={17} />
+            </button>
+          </div>
+        </div>
+
+        {!activeCollection && (
+          <div className="sidebar-hint">
+            Create or select a collection before adding folders.
+          </div>
+        )}
 
         <div className="collection-list">
           {collections.length === 0 ? (
@@ -414,27 +491,28 @@ export default function App() {
               }));
 
               return (
-              <section className="collection-group" key={collection.id}>
-                <button
-                  type="button"
-                  className={`collection-item ${collection.id === activeCollectionId ? "active" : ""}`}
-                  onClick={() => setActiveCollectionId(collection.id)}
-                >
-                  <ChevronRight size={15} />
-                  {collection.name}
-                </button>
+                <section className="collection-group" key={collection.id}>
+                  <button
+                    type="button"
+                    className={`collection-item ${collection.id === activeCollectionId ? "active" : ""}`}
+                    onClick={() => setActiveCollectionId(collection.id)}
+                  >
+                    <ChevronRight size={15} />
+                    <span className="collection-title">{collection.name}</span>
+                    <span className="collection-count">{collection.requests.length}</span>
+                  </button>
                 {requestsByFolder.map(({ folder, requests }) => (
                   <div className="folder-group" key={folder.id}>
-                    <div className="folder-label">{folder.name}</div>
+                    <div className="folder-label">
+                      <Folder size={13} />
+                      <span>{folder.name}</span>
+                    </div>
                     {requests.map((item) => (
                       <button
                         type="button"
                         className={`request-item nested ${item.id === request.id ? "selected" : ""}`}
                         key={item.id}
-                        onClick={() => {
-                          setActiveCollectionId(collection.id);
-                          setRequest(item);
-                        }}
+                        onClick={() => restoreSavedRequest(item, collection.id)}
                       >
                         <span className={`method-pill ${item.method.toLowerCase()}`}>{item.method}</span>
                         <span>{item.name}</span>
@@ -447,10 +525,7 @@ export default function App() {
                     type="button"
                     className={`request-item ${item.id === request.id ? "selected" : ""}`}
                     key={item.id}
-                    onClick={() => {
-                      setActiveCollectionId(collection.id);
-                      setRequest(item);
-                    }}
+                    onClick={() => restoreSavedRequest(item, collection.id)}
                   >
                     <span className={`method-pill ${item.method.toLowerCase()}`}>{item.method}</span>
                     <span>{item.name}</span>

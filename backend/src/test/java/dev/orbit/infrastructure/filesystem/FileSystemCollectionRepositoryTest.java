@@ -52,6 +52,8 @@ class FileSystemCollectionRepositoryTest {
         assertThat(loaded.name()).isEqualTo("Collection One");
         assertThat(loaded.folders()).extracting(CollectionFolder::name).containsExactly("Folder A");
         assertThat(loaded.requests()).extracting(ApiRequest::name).containsExactly("Request A");
+        assertThat(loaded.requests().get(0).environmentId()).isEqualTo("local");
+        assertThat(loaded.requests().get(0).saveToHistory()).isFalse();
     }
 
     @Test
@@ -108,7 +110,9 @@ class FileSystemCollectionRepositoryTest {
                         RequestBody.none(),
                         "fld_one",
                         now,
-                        now
+                        now,
+                        "local",
+                        false
                 )),
                 now,
                 now

@@ -135,9 +135,53 @@ describe("App", () => {
           expect.objectContaining({
             method: "GET",
             url: "https://httpbin.org/get",
+            environmentId: "default",
+            saveToHistory: true,
           }),
         ]),
       }),
+    );
+  });
+
+  it("creates a named collection", async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    expect(await screen.findByText("Scratch")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("New collection name"), "Payments");
+    await user.click(screen.getByTitle("Create collection"));
+
+    await waitFor(() =>
+      expect(saveCollectionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Payments",
+          folders: [],
+          requests: [],
+        }),
+      ),
+    );
+  });
+
+  it("creates a folder inside the active collection", async () => {
+    const user = userEvent.setup();
+    listCollectionsMock.mockResolvedValue([sampleCollection()]);
+
+    render(<App />);
+
+    await screen.findByText("Saved APIs");
+    await user.type(screen.getByLabelText("New folder name"), "Auth");
+    await user.click(screen.getByTitle("Create folder"));
+
+    await waitFor(() =>
+      expect(saveCollectionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "col_saved",
+          folders: expect.arrayContaining([
+            expect.objectContaining({ name: "Auth" }),
+          ]),
+        }),
+      ),
     );
   });
 
@@ -264,6 +308,31 @@ describe("App", () => {
     expect(screen.getByLabelText("Request body")).toHaveValue('{"name":"Ada"}');
   });
 
+  it("restores a saved request with folder, environment, and history preference", async () => {
+    const user = userEvent.setup();
+    listCollectionsMock.mockResolvedValue([sampleCollection()]);
+    listEnvironmentsMock.mockResolvedValue([
+      sampleEnvironment(),
+      { id: "local", name: "Local", variables: { baseUrl: "http://127.0.0.1:8080" } },
+    ]);
+
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /GET List Users/ }));
+
+    expect(screen.getByLabelText<HTMLSelectElement>("HTTP method")).toHaveValue("GET");
+    expect(screen.getByLabelText("Request URL")).toHaveValue("https://api.example.com/users");
+    expect(screen.getByLabelText("Request folder")).toHaveValue("fld_users");
+    expect(screen.getByLabelText("Save to history")).not.toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "environment" }));
+    expect(screen.getByLabelText("Active environment")).toHaveValue("local");
+
+    await user.click(screen.getByRole("button", { name: "headers" }));
+    expect(screen.getByDisplayValue("Accept")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("application/json")).toBeInTheDocument();
+  });
+
   it("clears request history", async () => {
     const user = userEvent.setup();
     listRequestHistoryMock.mockResolvedValue([sampleHistoryEntry()]);
@@ -373,6 +442,8 @@ function sampleRequest(): ApiRequest {
     queryParameters: [{ key: "active", value: "true", enabled: true }],
     body: { type: "NONE", raw: "", formData: [] },
     folderId: "",
+    environmentId: "local",
+    saveToHistory: false,
   };
 }
 
