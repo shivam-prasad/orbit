@@ -1,31 +1,123 @@
 # Orbit
 
-Orbit is a lightweight, local-first API client for developers who want a fast alternative to Postman-style tools without a mandatory cloud account. The current app is a React workbench running inside a Tauri desktop shell, backed by a local Spring Boot API engine.
+Lightweight, local-first API client for developers who want a fast desktop alternative to Postman-style tools without a mandatory cloud account.
 
-Orbit is intentionally developer-focused:
+Orbit is currently a demo-ready MVP: a React workbench inside a Tauri desktop shell, backed by a local Spring Boot sidecar that stores collections, environments, and request history on the local filesystem.
 
-- Fast local workflows
-- Git-friendly collection files
-- No cloud sync requirement
-- Cross-platform desktop direction for macOS, Windows, and Linux
-- Spring Boot backend that can still run independently for development and tests
+## What Orbit Does
 
-## Current MVP Capabilities
+Orbit helps developers build, execute, organize, and replay HTTP API requests from a native desktop app:
 
-- Build and execute `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` requests.
+- Build requests with `GET`, `POST`, `PUT`, `PATCH`, and `DELETE`.
 - Configure URL, headers, query parameters, JSON body, form data, and URL-encoded body fields.
-- Resolve `{{variable}}` values before request execution.
-- Save local environments for reusable variables such as `{{baseUrl}}`, `{{token}}`, and `{{userId}}`.
-- View status code, response headers, pretty JSON, response time, and response size.
-- Create local collections and one-level folders on the filesystem.
-- Save the current request into the active collection or folder.
+- Resolve environment variables such as `{{baseUrl}}`, `{{token}}`, and `{{userId}}`.
+- View formatted responses with status, headers, response time, response size, pretty JSON, and raw body output.
+- Save requests into local collections and one-level folders.
 - Restore saved requests from the collection sidebar.
-- Preserve saved request `environmentId` and save-to-history preference where applicable.
-- Keep a local history of the latest executed requests, with a per-request "Save to history" toggle.
+- Keep local request history with a per-request "Save to history" toggle.
 - Import cURL commands into editable requests.
 - Export the current request as cURL.
-- Run as a native Tauri shell that starts the Spring Boot backend as a local sidecar.
-- Protect sidecar API calls with a per-launch `X-Orbit-Sidecar-Token` when running inside Tauri.
+
+## Screenshots
+
+Screenshots are not committed yet. Planned image placeholders:
+
+- `docs/images/orbit-workbench.png`
+- `docs/images/orbit-response-viewer.png`
+- `docs/images/orbit-environments.png`
+
+## Feature Highlights
+
+- **Local-first by default:** No mandatory account, cloud sync, or remote workspace.
+- **Git-friendly storage:** Collections are stored as readable JSON files.
+- **Native shell:** Tauri wraps the React workbench as a desktop app.
+- **Spring Boot engine:** The backend owns request execution, persistence, cURL import/export, and variable resolution.
+- **Managed sidecar:** The native app starts the Spring Boot backend from a bundled JAR using local Java 17+.
+- **Sidecar token auth:** Tauri sessions protect `/api/**` with a per-launch `X-Orbit-Sidecar-Token`.
+- **Plain workflow:** The backend can still run independently for browser development and tests.
+
+## Demo Workflow
+
+1. Open the Environment tab and add variables such as:
+
+```text
+baseUrl = http://localhost:8080
+token = example-token
+userId = 123
+```
+
+2. Create a request using variables, for example:
+
+```text
+GET {{baseUrl}}/actuator/health
+```
+
+3. Send the request and inspect the response viewer:
+
+- status code
+- response time
+- response size
+- formatted JSON body
+- headers
+- raw body
+
+4. Create a collection, optionally create a folder, and save the current request into it.
+5. Click the saved request in the collection sidebar to restore its method, URL, headers, query params, body, folder, `environmentId`, and save-to-history preference where applicable.
+6. Use request history for quick replay, and turn off "Save to history" before sending requests with sensitive values you do not want stored locally.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  React["React workbench UI"]
+  Tauri["Tauri desktop shell"]
+  Backend["Spring Boot sidecar"]
+  Storage["Local JSON storage"]
+  Target["HTTP target API"]
+
+  React --> Tauri
+  Tauri --> Backend
+  Backend --> Storage
+  Backend --> Target
+```
+
+At runtime, the native app starts and manages the Spring Boot backend:
+
+1. Tauri locates the staged `backend/orbit-backend.jar` resource.
+2. Tauri verifies Java 17+ is available locally.
+3. Tauri starts the backend with `server.address=127.0.0.1` and `server.port=0`.
+4. Spring Boot binds to a random local port and publishes that port to a temporary runtime file.
+5. Tauri waits for `/actuator/health`.
+6. Tauri passes the backend base URL and per-launch auth token to the React app.
+7. React sends API calls to the local backend with `X-Orbit-Sidecar-Token`.
+
+Browser development still works by running the backend separately with `./mvnw spring-boot:run`; the frontend falls back to `http://localhost:8080`.
+
+## Local-First Storage
+
+Orbit stores MVP data under the Orbit storage root:
+
+```text
+~/.orbit/
+  collections/
+    <collection-id>/
+      collection.json
+  environments/
+    <environment-id>.json
+  history/
+    requests.json
+```
+
+Collection files remain readable and diff-friendly. A saved request includes request configuration plus lightweight workbench metadata such as `environmentId` and `saveToHistory` when available, so Orbit can restore the relevant request state later.
+
+## Security And Privacy Notes
+
+- Orbit does not require a cloud account for MVP workflows.
+- Native sidecar sessions require a per-launch `X-Orbit-Sidecar-Token` for `/api/**`.
+- `/actuator/health` remains unauthenticated so Tauri can perform readiness checks.
+- Request history is stored locally as plaintext JSON. Disable "Save to history" before sending requests with secrets you do not want persisted.
+- Environment values are stored locally as plaintext JSON. Avoid saving sensitive tokens until OS credential-store backed secret handling is added.
+- Sidecar token auth reduces casual local access to the backend API, but it is not a hard sandbox against same-user local process inspection.
 
 ## Prerequisites
 
@@ -34,15 +126,17 @@ Orbit is intentionally developer-focused:
 - pnpm
 - Rust and Cargo for Tauri builds
 
-The sidecar MVP currently requires local Java 17+ at runtime. Orbit does not bundle a JRE yet.
+The current sidecar MVP requires local Java 17+ at runtime. Orbit does not bundle a JRE yet.
 
-## Local Setup
+## Quick Start
+
+Install dependencies:
 
 ```bash
 pnpm install
 ```
 
-For browser-based development, run the backend and frontend separately:
+Run backend and frontend for browser development:
 
 ```bash
 cd backend
@@ -54,9 +148,26 @@ cd frontend
 pnpm dev
 ```
 
-The browser/dev frontend falls back to `http://localhost:8080`. You can override it with `VITE_ORBIT_API_BASE_URL`.
+Build the native desktop app:
 
-## Verification Commands
+```bash
+cd frontend
+pnpm tauri build
+```
+
+On macOS, the generated app bundle is:
+
+```text
+frontend/src-tauri/target/release/bundle/macos/Orbit.app
+```
+
+Platform-specific installers and bundles are generated under:
+
+```text
+frontend/src-tauri/target/release/bundle/
+```
+
+## Test And Build Commands
 
 Backend tests:
 
@@ -93,18 +204,6 @@ cd frontend
 pnpm tauri build
 ```
 
-On macOS, the generated app bundle is:
-
-```text
-frontend/src-tauri/target/release/bundle/macos/Orbit.app
-```
-
-Platform-specific installers and bundles are generated under:
-
-```text
-frontend/src-tauri/target/release/bundle/
-```
-
 ## Backend API Surface
 
 - `POST /api/requests/execute`
@@ -114,14 +213,33 @@ frontend/src-tauri/target/release/bundle/
 - `GET /api/collections/{id}`
 - `POST /api/collections`
 - `DELETE /api/collections/{id}`
+- `GET /api/environments`
+- `POST /api/environments`
+- `GET /api/history`
+- `DELETE /api/history`
 
-When the backend is launched by Tauri, `/api/**` requires the per-launch `X-Orbit-Sidecar-Token`. `/actuator/health` stays available for readiness checks.
+## Current Limitations
 
-Request history is stored locally alongside Orbit data. The request builder includes a "Save to history" toggle that is enabled by default. Sensitive values in request URLs, headers, and bodies are not redacted yet, so disable history before sending requests with secrets you do not want persisted locally.
+- Native runtime requires Java 17+ installed locally.
+- Orbit does not bundle a JRE yet.
+- Collection folders are one level deep.
+- Collection and folder rename, delete, and drag-drop organization are not implemented yet.
+- Request history and environments are plaintext local JSON with no secret redaction.
+- OS credential-store backed secret handling is not implemented yet.
+- Tauri packaging is verified locally but not yet covered by CI.
+- No cloud sync, team collaboration, mock servers, monitoring, billing, AI features, gRPC, or WebSockets.
 
-Environment variables are also stored locally as JSON under the Orbit storage root. Environment values are plaintext for now, so avoid saving sensitive tokens or secrets until OS credential-store backed secret handling is added.
+## Roadmap
 
-Collections are stored as local JSON under `~/.orbit/collections/<collection-id>/collection.json`. Saved requests include request configuration plus lightweight workbench metadata such as `environmentId` and `saveToHistory` when available, so selecting a saved request can restore the relevant environment and history preference.
+Near-term milestones:
+
+1. Add collection and folder rename/delete controls with conservative filesystem-safe behavior.
+2. Add keyboard-first collection search and request switching.
+3. Harden local secret handling with OS credential-store integration for sensitive environment values.
+4. Decide the production runtime strategy: bundled JRE first, then evaluate GraalVM/native backend later.
+5. Add CI coverage for Tauri build prerequisites and native shell build where practical.
+
+Longer-term ideas live in [docs/roadmap.md](docs/roadmap.md).
 
 ## Notes
 
