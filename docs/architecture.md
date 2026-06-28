@@ -150,7 +150,15 @@ Phase 1 uses filesystem storage:
     requests.json
 ```
 
-Collection and environment files are easy to diff, back up, and move into a Git repository. Environments store variable key/value pairs as simple JSON and include a default environment for MVP use. Request history is kept as a local JSON file capped to the latest 50 executions. The request builder sends a `saveToHistory` flag with each execution; when the user disables "Save to history", the backend executes the request without recording it. SQLite can be introduced later for local indexes, richer history, search, and high-volume metadata without replacing collection files as the source of truth.
+Each collection is stored at:
+
+```text
+~/.orbit/collections/<collection-id>/collection.json
+```
+
+Collection and environment files are easy to diff, back up, and move into a Git repository. Collections can contain saved requests and simple one-level folders. Saved request JSON includes the request configuration plus lightweight workbench metadata such as `environmentId` and `saveToHistory` when available, allowing the frontend to restore the active environment and history preference for a saved request.
+
+Environments store variable key/value pairs as simple JSON and include a default environment for MVP use. Request history is kept as a local JSON file capped to the latest 50 executions. The request builder sends a `saveToHistory` flag with each execution; when the user disables "Save to history", the backend executes the request without recording it. SQLite can be introduced later for local indexes, richer history, search, and high-volume metadata without replacing collection files as the source of truth.
 
 ## Variable Resolution
 
@@ -183,6 +191,8 @@ Plugins should depend on domain/application contracts, not controller internals.
 - Sidecar auth protects `/api/**` from casual local access, but it is not a hard sandbox against same-user local process inspection.
 - Request history stores executed request URLs, headers, and bodies as plain local JSON with no secret redaction yet; users can disable "Save to history" per execution.
 - Environment values are stored as plain local JSON with no secret redaction or OS credential-store integration yet.
+- Collection folders are currently one level deep.
+- Collection and folder rename, delete, and drag-drop organization are not implemented yet.
 - Tauri packaging is verified locally but not yet covered by CI.
 - Secret storage is not yet backed by OS credential stores.
 - Collections, environments, and request history are filesystem JSON only; SQLite indexing and richer history are future work.

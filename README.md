@@ -17,7 +17,10 @@ Orbit is intentionally developer-focused:
 - Resolve `{{variable}}` values before request execution.
 - Save local environments for reusable variables such as `{{baseUrl}}`, `{{token}}`, and `{{userId}}`.
 - View status code, response headers, pretty JSON, response time, and response size.
-- Save local collections and folders on the filesystem.
+- Create local collections and one-level folders on the filesystem.
+- Save the current request into the active collection or folder.
+- Restore saved requests from the collection sidebar.
+- Preserve saved request `environmentId` and save-to-history preference where applicable.
 - Keep a local history of the latest executed requests, with a per-request "Save to history" toggle.
 - Import cURL commands into editable requests.
 - Export the current request as cURL.
@@ -117,6 +120,8 @@ When the backend is launched by Tauri, `/api/**` requires the per-launch `X-Orbi
 Request history is stored locally alongside Orbit data. The request builder includes a "Save to history" toggle that is enabled by default. Sensitive values in request URLs, headers, and bodies are not redacted yet, so disable history before sending requests with secrets you do not want persisted locally.
 
 Environment variables are also stored locally as JSON under the Orbit storage root. Environment values are plaintext for now, so avoid saving sensitive tokens or secrets until OS credential-store backed secret handling is added.
+
+Collections are stored as local JSON under `~/.orbit/collections/<collection-id>/collection.json`. Saved requests include request configuration plus lightweight workbench metadata such as `environmentId` and `saveToHistory` when available, so selecting a saved request can restore the relevant environment and history preference.
 
 ## Notes
 

@@ -22,14 +22,16 @@
 - Polished response viewer with Body, Headers, and Raw sections.
 - Local request history capped to the latest 50 executed requests.
 - Request history plaintext warning and per-execution "Save to history" toggle.
+- Collection and folder UX polish for creating collections, creating one-level folders, saving requests into collections/folders, and restoring saved request state.
+- Saved requests preserve `environmentId` and save-to-history preference where applicable.
 
 ## Next Recommended Milestones
 
-1. Add CI coverage for Tauri build prerequisites and native shell build where practical.
-2. Add a first-run/native runtime diagnostic screen or copyable diagnostics bundle for Java/sidecar failures.
+1. Add collection and folder rename/delete controls with conservative filesystem-safe behavior.
+2. Add keyboard-first collection search and request switching.
 3. Harden local secret handling with OS credential-store integration for sensitive environment values.
 4. Decide the production runtime strategy: bundled JRE first, then evaluate GraalVM/native backend later.
-5. Expand import/export compatibility based on real-world cURL/Postman/Bruno/Insomnia fixtures.
+5. Add CI coverage for Tauri build prerequisites and native shell build where practical.
 
 ## Phase 2: Enhanced Developer Experience
 

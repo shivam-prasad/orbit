@@ -40,7 +40,7 @@ Orbit/
       prepare-sidecar.mjs   Builds and stages backend JAR for Tauri resources
     index.html
     src/
-      App.tsx               Workbench UI, response viewer, history, backend availability state
+      App.tsx               Workbench UI, collections/folders, response viewer, history, backend availability state
       api.ts                Frontend API client, history calls, sidecar token header handling
       runtime.ts            Browser/Tauri backend runtime resolution
       types.ts              Shared frontend request/response types
