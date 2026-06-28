@@ -20,11 +20,11 @@ Orbit helps developers build, execute, organize, and replay HTTP API requests fr
 
 ## Screenshots
 
-Screenshots are not committed yet. Planned image placeholders:
+![Orbit workbench with collection sidebar and request builder](docs/images/orbit-workbench.png)
 
-- `docs/images/orbit-workbench.png`
-- `docs/images/orbit-response-viewer.png`
-- `docs/images/orbit-environments.png`
+![Orbit response viewer with formatted JSON body and response metrics](docs/images/orbit-response-viewer.png)
+
+![Orbit environment variables panel with safe demo values](docs/images/orbit-environments.png)
 
 ## Feature Highlights
 
